@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="634" viewBox="0 0 1200 634" role="img" aria-labelledby="t d"><title id="t">EKSEMPEL: Sådan fordeler tiden sig ved et værkstedsbesøg</title><desc id="d">Søjlediagram. Indlevering: 10 min. Fejlfinding: 25 min. Reparation: 60 min. Prøvetur: 15 min. Kilde: EKSEMPELDATA, ikke målt. Opfundne tal til at vise skabelonen.</desc>
+<rect width="1200" height="634" fill="#FFFFFF"/>
+<rect x="0" y="0" width="12" height="634" fill="#3279B7"/>
+<text x="60" y="84" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="40" font-weight="800" fill="#000000"><tspan x="60" dy="0">EKSEMPEL: Sådan fordeler tiden sig ved</tspan><tspan x="60" dy="50">et værkstedsbesøg</tspan></text>
+<g aria-label="EKSEMPEL"><rect x="990" y="52" width="150" height="34" rx="6" fill="#FFE14D"/><text x="1065" y="75" text-anchor="middle" font-family="&#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="16" font-weight="700" fill="#0E1A2B" letter-spacing="1.5">EKSEMPEL</text></g>
+<text x="60" y="234" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" fill="#000000">Indlevering</text>
+<rect x="340" y="200" width="130" height="52" rx="10" fill="#3279B7"/>
+<text x="454" y="235" text-anchor="end" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">10 min</text>
+<text x="60" y="320" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" fill="#000000">Fejlfinding</text>
+<rect x="340" y="286" width="325" height="52" rx="10" fill="#3279B7"/>
+<text x="649" y="321" text-anchor="end" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">25 min</text>
+<text x="60" y="406" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" fill="#000000">Reparation</text>
+<rect x="340" y="372" width="780" height="52" rx="10" fill="#3279B7"/>
+<text x="1104" y="407" text-anchor="end" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">60 min</text>
+<text x="60" y="492" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" fill="#000000">Prøvetur</text>
+<rect x="340" y="458" width="195" height="52" rx="10" fill="#3279B7"/>
+<text x="519" y="493" text-anchor="end" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">15 min</text>
+<text x="60" y="594" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="18" fill="#69727D">Kilde: EKSEMPELDATA, ikke målt. Opfundne tal til at vise skabelonen.</text>
+</svg>

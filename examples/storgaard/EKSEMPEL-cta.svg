@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="t d"><title id="t">Book tid på værkstedet (eksempeltekst)</title><desc id="d">Kontaktkort. Adresse: [indsættes fra godkendt faktafil]. Telefon: [indsættes fra godkendt faktafil]. Åbningstider: [indsættes fra godkendt faktafil]. Knap: Book tid</desc>
+<rect width="1200" height="520" rx="20" fill="#3279B7"/>
+<text x="72" y="130" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="52" font-weight="800" fill="#FFFFFF"><tspan x="72" dy="0">Book tid på værkstedet</tspan><tspan x="72" dy="60">(eksempeltekst)</tspan></text>
+<text x="72" y="270" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="26" fill="#FFFFFF">Adresse: [indsættes fra godkendt faktafil]</text>
+<text x="72" y="310" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="26" fill="#FFFFFF">Telefon: [indsættes fra godkendt faktafil]</text>
+<text x="72" y="350" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="26" fill="#FFFFFF">Åbningstider: [indsættes fra godkendt faktafil]</text>
+<rect x="72" y="400" width="260" height="64" rx="20" fill="#FFFFFF"/>
+<text x="202" y="441" text-anchor="middle" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="26" font-weight="700" fill="#3279B7">Book tid</text>
+<g aria-label="EKSEMPEL"><rect x="990" y="40" width="150" height="34" rx="6" fill="#FFE14D"/><text x="1065" y="63" text-anchor="middle" font-family="&#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="16" font-weight="700" fill="#0E1A2B" letter-spacing="1.5">EKSEMPEL</text></g>
+</svg>

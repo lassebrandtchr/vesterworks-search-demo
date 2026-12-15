@@ -1,0 +1,65 @@
+{
+  "note": "Automatisk WCAG AA-tjek af hvert tekst/baggrund-par i prøverne. EKSEMPELDATA.",
+  "brand_source": "FAKTISK måling: Firecrawl scrape med format 'branding' af storgaardbiler.dk, 14. dec. 2026 (1 kredit, én side). Værdierne er skrevet af fra målingen; strukturen er forenklet til vores adapter.",
+  "report": {
+    "infographic": [
+      {
+        "label": "overskrift",
+        "fg": "#000000",
+        "bg": "#FFFFFF",
+        "large": true,
+        "ratio": 21
+      },
+      {
+        "label": "søjletal",
+        "fg": "#FFFFFF",
+        "bg": "#3279B7",
+        "large": true,
+        "ratio": 4.61
+      },
+      {
+        "label": "kildetekst",
+        "fg": "#69727D",
+        "bg": "#FFFFFF",
+        "ratio": 4.88
+      }
+    ],
+    "cta": [
+      {
+        "label": "overskrift",
+        "fg": "#FFFFFF",
+        "bg": "#3279B7",
+        "large": true,
+        "ratio": 4.61
+      },
+      {
+        "label": "brødtekst",
+        "fg": "#FFFFFF",
+        "bg": "#3279B7",
+        "ratio": 4.61
+      },
+      {
+        "label": "knaptekst",
+        "fg": "#3279B7",
+        "bg": "#FFFFFF",
+        "large": true,
+        "ratio": 4.61
+      }
+    ],
+    "cover": [
+      {
+        "label": "overskrift",
+        "fg": "#FFFFFF",
+        "bg": "#3279B7",
+        "large": true,
+        "ratio": 4.61
+      },
+      {
+        "label": "eyebrow",
+        "fg": "#FFFFFF",
+        "bg": "#3279B7",
+        "ratio": 4.61
+      }
+    ]
+  }
+}

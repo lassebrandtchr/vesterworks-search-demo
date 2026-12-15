@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="t d"><title id="t">Hvad skal du vide før bilsynet?</title><desc id="d">Coverbillede. Guide · eksempel Hvad skal du vide før bilsynet?. Plads til kundens eget foto.</desc>
+<rect width="1200" height="630" fill="#FFFFFF"/>
+<rect x="600" y="0" width="600" height="630" fill="#DDE3EA"/>
+<path d="M600 0 L1200 630 M1200 0 L600 630" stroke="#B8C3D0" stroke-width="2"/>
+<rect x="760" y="279" width="280" height="72" rx="10" fill="#FFFFFF"/>
+<text x="900" y="323" text-anchor="middle" font-family="&#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="22" fill="#0E1A2B">Kundens eget foto</text>
+<rect x="0" y="0" width="600" height="630" fill="#3279B7"/>
+<text x="64" y="120" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="22" font-weight="600" letter-spacing="2" fill="#FFFFFF">GUIDE · EKSEMPEL</text>
+<text x="64" y="210" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="54" font-weight="800" fill="#FFFFFF"><tspan x="64" dy="0">Hvad skal du vide</tspan><tspan x="64" dy="64">før bilsynet?</tspan></text>
+<text x="64" y="570" font-family="&#39;Manrope&#39;, &#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">Storgaard Biler</text>
+<g aria-label="EKSEMPEL"><rect x="1010" y="30" width="150" height="34" rx="6" fill="#FFE14D"/><text x="1085" y="53" text-anchor="middle" font-family="&#39;Schibsted Grotesk&#39;, &#39;Helvetica Neue&#39;, Arial, sans-serif" font-size="16" font-weight="700" fill="#0E1A2B" letter-spacing="1.5">EKSEMPEL</text></g>
+</svg>

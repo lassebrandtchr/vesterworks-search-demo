@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>VesterWorks Search · dashboard (preview)</title>
+<link rel="icon" type="image/svg+xml" href="img/vws-mark.svg">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,600;0,6..72,700;1,6..72,600&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Spring til indhold</a>
+<div class="banner" role="note"><b>PREVIEW · eksempeldata</b><span class="long"> · tal mærket EKSEMPEL er opfundne · intet gemmes eller udgives</span></div>
+<div class="scrim" id="scrim" hidden></div>
+<button class="menu-btn" type="button" aria-controls="side" aria-expanded="false" id="menuBtn"><span class="mb-brand"><img src="img/vws-mark.svg" alt="" width="24" height="24">VesterWorks Search · menu</span><span aria-hidden="true">☰</span></button>
+<div class="shell">
+  <div class="side-wrap">
+  <aside class="side" id="side" aria-label="Hovedmenu">
+    <div class="brand-row"><a class="logo" href="#/overblik"><img src="img/vws-mark.svg" alt="" width="30" height="30"><span class="fade">VesterWorks Search</span></a><span class="pill fade">preview</span></div>
+    <div class="cust"><span class="cust-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M4 21h16"/></svg></span><span class="fade"><small>Kunde</small><strong id="custName">…</strong></span></div>
+    <nav class="nav" id="nav"><span class="nav-ind" id="navInd" aria-hidden="true"></span><div id="navList"></div></nav>
+    <p class="side-foot fade" id="modeNote"></p>
+  </aside>
+  <button class="collapse-btn" type="button" id="collapseBtn" aria-controls="side" aria-expanded="true" aria-label="Fold menuen ind" title="Fold menuen ind ( [ )"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+  </div>
+  <main id="main" tabindex="-1" aria-live="polite"></main>
+</div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="dlg"><h2 id="dlgTitle"></h2><div id="dlgBody"></div><div class="row" style="margin-top:16px"><span class="spacer"></span><button class="btn" type="button" id="dlgClose">Luk</button></div></div></dialog>
+<script src="data.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
