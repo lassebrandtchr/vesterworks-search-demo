@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>VesterWorksSearch-bot · VesterWorks Search</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;color:#1b2230}h1{font-size:1.5rem}code{background:#eef1f6;padding:0 .3em;border-radius:4px}</style>
+</head>
+<body>
+<h1>Om VesterWorksSearch-botten</h1>
+<p>User-Agent <code>VesterWorksSearch</code> tilhører VesterWorks Search, et dansk værktøj til SEO og synlighed i AI-svar for små virksomheder.</p>
+<p>Botten læser offentlige sider for at sammenligne vores kunders hjemmesider med andre sider i samme branche og område. Den:</p>
+<ul>
+<li>respekterer <code>robots.txt</code>, også <code>Crawl-delay</code>, og stopper ved 403 eller 429,</li>
+<li>læser højst 50 sider pr. site og højst én side i sekundet,</li>
+<li>læser kun offentlige sider: ingen login, ingen formularer, ingen browser,</li>
+<li>gemmer kun opsummerede tal (fx sidetyper og strukturerede data), ikke jeres tekster.</li>
+</ul>
+<p>Vil I ikke læses, så tilføj i <code>robots.txt</code>:</p>
+<pre><code>User-agent: VesterWorksSearch
+Disallow: /</code></pre>
+</body>
+</html>

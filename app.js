@@ -20,7 +20,7 @@ let S = null;
 const MODE = () => S?.meta?.mode || 'static';
 
 const NAV = [
-  { group: null, items: [['overblik', 'Overblik']] },
+  { group: null, items: [['overblik', 'Overblik'], ['undtagelser', 'Undtagelser']] },
   { group: 'Indhold', items: [['planlaegger', 'Planlægger'], ['artikler', 'Artikler'], ['billeder', 'Billeder & brand']] },
   { group: 'Målinger', items: [['udvikling', 'Udvikling'], ['trafik', 'Trafik'], ['soegeord', 'Søgeord'], ['ai-synlighed', 'AI-synlighed'], ['site-health', 'Site health']] },
   { group: 'Vækst', items: [['raadgiver', 'Vækst-rådgiver'], ['social', 'Social & lokal'], ['backlinks', 'Backlinks']] },
@@ -29,7 +29,7 @@ const NAV = [
 
 function counts() {
   const fails = (S.health.fixture.findings.length || 0) + (S.health.real.length || 0);
-  return { planlaegger: S.plan.items.length, artikler: S.articles.length, 'site-health': fails, backlinks: S.backlinks.items.length, raadgiver: S.advisor?.actions?.length || null, social: S.social?.threads?.length || null, forbindelser: `${S.connections.filter((c) => /forbundet \(/.test(c.status)).length + (S.live?.gsc?.ok ? 1 : 0)}/${S.connections.length}` };
+  return { planlaegger: S.plan.items.length, artikler: S.articles.length, 'site-health': fails, backlinks: S.backlinks.items.length, raadgiver: S.advisor?.actions?.length || null, undtagelser: (MODE() === 'server' ? excData?.count : S.exceptions_example?.count) ?? null, social: S.social?.threads?.length || null, forbindelser: `${S.connections.filter((c) => /forbundet \(/.test(c.status)).length + (S.live?.gsc?.ok ? 1 : 0)}/${S.connections.length}` };
 }
 
 // Ikoner til menuen: 24px, streg 1.75, currentColor. Egne tegninger, intet ikonbibliotek.
@@ -43,6 +43,7 @@ const ICON = {
   soegeord: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/><path d="M8 10.5h5"/>',
   'ai-synlighed': '<path d="M12 3.5l1.8 4.9 4.9 1.8-4.9 1.8L12 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   'site-health': '<path d="M3.5 12h4l2-5 4 10 2-5h5"/>',
+  undtagelser: '<path d="M12 4.5 3.5 19h17z"/><path d="M12 10v4M12 16.5v.5"/>',
   raadgiver: '<path d="M4.5 18.5V6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9z"/><path d="M9 9.5h6M9 12.5h4"/>',
   social: '<circle cx="7" cy="12" r="2.5"/><circle cx="17" cy="6.5" r="2.5"/><circle cx="17" cy="17.5" r="2.5"/><path d="M9.2 10.8l5.6-3M9.2 13.2l5.6 3"/>',
   backlinks: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -1527,8 +1528,107 @@ function pageudviklingDemo(picker = '') {
   ${p.corrupt_lines ? `<p class="small" style="color:var(--warn)">${p.corrupt_lines} linjer i handlingsloggen kunne ikke læses og er sprunget over.</p>` : ''}`;
 }
 
-const PAGES = { raadgiver: pageraadgiver, social: pagesocial, overblik: pageOverblik, planlaegger: pageplanlaegger, artikler: pageartikler, billeder: pagebilleder, trafik: pagetrafik, soegeord: pagesoegeord, 'ai-synlighed': pageaisynlighed, 'site-health': pagesitehealth, backlinks: pagebacklinks, forbindelser: pageforbindelser, abonnement: pageabonnement, indstillinger: pageindstillinger, 'kom-i-gang': pagekomigang, 'ny-kunde': pagenykunde, udvikling: pageudvikling };
-const TITLES = { raadgiver: 'Vækst-rådgiver', social: 'Social & lokal', overblik: 'Overblik', planlaegger: 'Planlægger', artikler: 'Artikler', billeder: 'Billeder & brand', trafik: 'Trafik', soegeord: 'Søgeord', 'ai-synlighed': 'AI-synlighed', 'site-health': 'Site health', backlinks: 'Backlinks', forbindelser: 'Forbindelser', abonnement: 'Abonnement & forbrug', indstillinger: 'Indstillinger', 'kom-i-gang': 'Kom i gang', 'ny-kunde': 'Ny kunde', udvikling: 'Udvikling' };
+
+/* ---------- Autopilot: undtagelser (det eneste Lasse skal se) og kundens godkendelse ---------- */
+// Server: /api/exceptions. Statisk preview: kun S.exceptions_example (EKSEMPELDATA). Ingen SEO-valg til Lasse.
+let excData = null; let excErr = null; let excLoading = false; let excAt = 0;
+const EXC_KIND = { failed_run: ['high', 'Kørsel fejlede'], publish_failed: ['high', 'Ikke udgivet'], publish_unknown: ['high', 'Uvis udgivelse'], stopped_field: ['high', 'Stoppet felt'], rollback: ['high', 'Rullet tilbage'], budget: ['medium', 'Budgetstop'], competitor_blocked: ['medium', 'Konkurrent afviste'], no_reply: ['low', 'Venter på kunden'], rulebook: ['neutral', 'Regelbog'] };
+
+async function loadExceptions() {
+  if (excLoading || (excErr && Date.now() - excAt < 30000)) return;
+  excLoading = true;
+  try {
+    const r = await fetch('api/exceptions');
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { excData = j; excErr = null; } else { excErr = j.error || `Kunne ikke hente undtagelserne (${r.status}).`; excAt = Date.now(); }
+  } catch { excErr = 'Kunne ikke nå serveren.'; excAt = Date.now(); }
+  excLoading = false;
+  if (currentPage === 'undtagelser') rerender(); else renderNav(currentPage);
+}
+
+function pageundtagelser() {
+  const intro = head('Autopilot · undtagelser', 'Det eneste, du <mark>skal se</mark>', 'Autopiloten kører selv hver uge: små, sikre rettelser med en gemt kopi og automatisk tilbagerulning, og kladder som kunden selv godkender. Her står kun det, der gik anderledes end planlagt, og hvad systemet gør nu. Du skal ikke tage stilling til SEO.');
+  const d = MODE() === 'server' ? excData : S.exceptions_example;
+  if (MODE() === 'server' && !d) {
+    if (excErr) return `${intro}<div class="result bad" role="alert">${esc(excErr)}</div>`;
+    loadExceptions();
+    return `${intro}<div class="card white" role="status"><p class="muted" style="margin:0">Henter undtagelser …</p></div>`;
+  }
+  if (!d) return `${intro}<div class="card white"><p class="muted" style="margin:0">Ingen data om undtagelser i denne visning.</p></div>`;
+  const items = Array.isArray(d.items) ? d.items : [];
+  const ex = Boolean(d.example);
+  const note = ex ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(d.note || 'Opfundne undtagelser til preview.')}</div>` : '';
+  if (!items.length) return `${intro}${note}<div class="card white exc-empty"><p class="k">Ingen undtagelser</p><p style="margin:0">Alt kører som planlagt. Du behøver ikke gøre noget.</p></div>`;
+  return `${intro}${note}
+  <p class="small muted">${items.length} ${items.length === 1 ? 'undtagelse' : 'undtagelser'} de seneste 30 dage. Hentet ${esc(dk(d.generated_at))}.</p>
+  <ol class="exc-list">${items.map((i) => { const [cls, word] = EXC_KIND[i.kind] || ['neutral', i.kind]; return `<li class="card white exc"><div class="row exc-top"><span class="tag ${cls}">${esc(word)}</span>${i.customer ? `<span class="small">${esc(i.customer)}${ex ? ` ${EKS}` : ''}</span>` : '<span class="small muted">Alle kunder</span>'}<span class="spacer"></span>${i.at ? `<span class="small muted mono">${esc(dk(i.at))}</span>` : ''}</div><h3 class="exc-t">${esc(i.title)}</h3><p class="exc-p">${esc(i.explanation)}</p><p class="exc-next"><b>Det gør systemet nu:</b> ${esc(i.next)}</p></li>`; }).join('')}</ol>`;
+}
+
+// Kundens godkendelse: #/godkend?id=…&token=… (tokenet står kun i adressens #-del og sendes i kroppen, aldrig i en URL til serveren).
+const gk = { key: null, data: null, err: null, loading: false, busy: false, msg: '' };
+
+async function loadApprovalView(id, token) {
+  gk.loading = true;
+  try {
+    const r = await fetch(`api/approvals/${encodeURIComponent(id)}/view`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) gk.data = j.approval; else gk.err = j.error || `Kunne ikke hente kladden (${r.status}).`;
+  } catch { gk.err = 'Kunne ikke nå serveren.'; }
+  gk.loading = false;
+  if (currentPage === 'godkend') rerender();
+}
+
+function gkParams() { const q = new URLSearchParams(location.hash.split('?')[1] || ''); return { id: q.get('id') || '', token: q.get('token') || '' }; }
+
+function pagegodkend() {
+  const intro = head('Til godkendelse', 'Godkend før det <mark>udgives</mark>', 'Læs kladden. Intet udgives, før du trykker Godkend. Afviser du, bliver den ikke brugt.');
+  const { id, token } = gkParams();
+  let a; let ex = false;
+  if (MODE() !== 'server') { a = S.approval_example; ex = true; }
+  else {
+    if (!id || !token) return `${intro}<div class="result bad" role="alert">Linket mangler id eller kode. Brug hele linket, du fik tilsendt.</div>`;
+    if (gk.key !== `${id}|${token}`) { Object.assign(gk, { key: `${id}|${token}`, data: null, err: null, busy: false, msg: '' }); loadApprovalView(id, token); }
+    if (gk.err && !gk.data) return `${intro}<div class="result bad" role="alert">${esc(gk.err)}</div>`;
+    if (!gk.data) return `${intro}<div class="card white" role="status"><p class="muted" style="margin:0">Henter kladden …</p></div>`;
+    a = gk.data;
+  }
+  if (!a) return `${intro}<div class="card white"><p class="muted" style="margin:0">Ingen kladde i denne visning.</p></div>`;
+  const fc = a.fact_check;
+  const fcTag = fc ? (fc.passed ? '<span class="tag ok">Faktatjek bestået</span>' : '<span class="tag high">Faktatjek ikke bestået</span>') : '<span class="tag neutral">Intet faktatjek</span>';
+  const decided = a.status !== 'venter';
+  const statusTxt = { venter: 'Venter på dit svar', godkendt: 'Godkendt', afvist: 'Afvist' }[a.status] || a.status;
+  const canAct = MODE() === 'server' && !decided && !gk.busy && !ex;
+  const btns = ex
+    ? `<div class="row gk-btns"><button class="btn" type="button" disabled aria-describedby="gk-why">Godkend</button><button class="btn ghost" type="button" disabled aria-describedby="gk-why">Afvis</button></div><p class="why-off" id="gk-why">EKSEMPELDATA: knapperne virker kun med et rigtigt link på den lokale server.</p>`
+    : decided ? '' : `<div class="row gk-btns"><button class="btn" type="button" data-act="gk-decide" data-v="approve" ${canAct ? '' : 'disabled'}>Godkend</button><button class="btn ghost" type="button" data-act="gk-decide" data-v="reject" ${canAct ? '' : 'disabled'}>Afvis</button></div>`;
+  return `${intro}
+  ${ex ? '<div class="note eks"><b>EKSEMPELDATA.</b> Sådan ser kundens godkendelse ud. Opfundet kladde; ingen rigtig kunde.</div>' : ''}
+  <div class="card white gk">
+    <div class="row exc-top"><span class="tag ${decided ? (a.status === 'godkendt' ? 'ok' : 'high') : 'medium'}">${esc(statusTxt)}</span>${fcTag}<span class="spacer"></span><span class="small muted mono">${esc(dk(a.created_at))}</span></div>
+    <h2 class="gk-t">${esc(a.title)}</h2>
+    ${fc && !fc.passed ? '<p class="small" style="color:var(--warn)">Faktatjekket er ikke bestået. Kladden bør ikke godkendes.</p>' : ''}
+    <div class="gk-draft" tabindex="0" aria-label="Kladdens tekst">${esc(a.draft?.markdown ?? (a.draft ? JSON.stringify(a.draft, null, 2) : ''))}</div>
+    ${btns}
+    <div aria-live="polite">${gk.msg}</div>
+  </div>
+  <p class="small muted">Godkender du, udgives teksten ved næste ugentlige kørsel, hvis udgivelse er slået til. Spørgsmål? Kontakt jeres kontaktperson hos VesterWorks.</p>`;
+}
+
+async function gkDecide(decision) {
+  const { id, token } = gkParams();
+  if (MODE() !== 'server' || gk.busy || !id || !token) return;
+  gk.busy = true; gk.msg = ''; rerender();
+  try {
+    const r = await fetch(`api/approvals/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision, token }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { gk.data = j.approval; gk.msg = `<div class="result good" role="status">${decision === 'approve' ? 'Tak. Kladden er godkendt.' : 'Tak. Kladden er afvist og bliver ikke brugt.'}</div>`; }
+    else gk.msg = `<div class="result bad" role="alert">${esc(j.error || 'Svaret blev ikke gemt.')}</div>`;
+  } catch { gk.msg = '<div class="result bad" role="alert">Kunne ikke nå serveren. Svaret er ikke gemt.</div>'; }
+  gk.busy = false; rerender();
+}
+
+const PAGES = { undtagelser: pageundtagelser, godkend: pagegodkend, raadgiver: pageraadgiver, social: pagesocial, overblik: pageOverblik, planlaegger: pageplanlaegger, artikler: pageartikler, billeder: pagebilleder, trafik: pagetrafik, soegeord: pagesoegeord, 'ai-synlighed': pageaisynlighed, 'site-health': pagesitehealth, backlinks: pagebacklinks, forbindelser: pageforbindelser, abonnement: pageabonnement, indstillinger: pageindstillinger, 'kom-i-gang': pagekomigang, 'ny-kunde': pagenykunde, udvikling: pageudvikling };
+const TITLES = { undtagelser: 'Undtagelser', godkend: 'Til godkendelse', raadgiver: 'Vækst-rådgiver', social: 'Social & lokal', overblik: 'Overblik', planlaegger: 'Planlægger', artikler: 'Artikler', billeder: 'Billeder & brand', trafik: 'Trafik', soegeord: 'Søgeord', 'ai-synlighed': 'AI-synlighed', 'site-health': 'Site health', backlinks: 'Backlinks', forbindelser: 'Forbindelser', abonnement: 'Abonnement & forbrug', indstillinger: 'Indstillinger', 'kom-i-gang': 'Kom i gang', 'ny-kunde': 'Ny kunde', udvikling: 'Udvikling' };
 
 let currentPage = null;
 
@@ -1595,6 +1695,7 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   const act = t.dataset.act;
+  if (act === 'gk-decide' && !t.disabled) { gkDecide(t.dataset.v === 'approve' ? 'approve' : 'reject'); return; }
   if (act === 'plan-view') { planView = t.dataset.v; rerender(); }
   if (act === 'hist-tab') { histTab = t.dataset.v; rerender(); document.querySelector(`[data-act="hist-tab"][data-v="${histTab}"]`)?.focus(); return; }
   if ((act === 'pipe-dry' || act === 'pipe-save') && !t.disabled) { pipeRun(act === 'pipe-save'); return; }
@@ -1719,5 +1820,6 @@ async function init() {
   document.getElementById('custName').textContent = S.customer.name;
   document.getElementById('modeNote').innerHTML = MODE() === 'server' ? 'Lokal server · AI_MODE styres i <code>.env</code> (standard: mock)' : 'Statisk preview · forbind-knapper virker kun lokalt';
   route({ focus: false });
+  if (MODE() === 'server' && currentPage !== 'undtagelser' && currentPage !== 'godkend') loadExceptions(); // tal i menuen
 }
 init();
