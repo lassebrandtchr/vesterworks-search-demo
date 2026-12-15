@@ -690,3 +690,52 @@ main:focus{outline:none} /* fokus flyttes programmatisk ved sideskift; synlig fo
 .gk-btns{gap:10px;flex-wrap:wrap}
 .gk-btns .btn{min-width:140px;justify-content:center}
 @media (max-width:600px){.gk-btns .btn{flex:1 1 100%}.gk-t{font-size:19px}}
+
+/* Kunder (admin): kundeliste med forbindelses-chips og kundevisning med ét kort pr. forbindelse */
+.adm-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.adm-row{display:grid;gap:10px}
+.adm-row-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.adm-h{font:600 19px/1.25 var(--body);letter-spacing:-.005em;margin:0}
+.adm-h a{color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.adm-h a:hover{color:var(--blue-deep)}
+.adm-dom{overflow-wrap:anywhere;min-width:0}
+.adm-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 8px}
+.adm-chips > li{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%}
+.achip{border:1px solid currentColor;cursor:pointer;white-space:normal;text-align:left;line-height:1.3;min-height:32px;padding:6px 9px;font-family:var(--mono)}
+.achip[aria-disabled="true"]{cursor:default}
+.achip-s{font-weight:700}
+.adm-reason{margin:2px 0 0;color:var(--ink-2);overflow-wrap:anywhere;max-width:40em}
+.adm-chips .adm-reason{font-size:13px;background:var(--white);border-left:3px solid var(--line);padding:2px 0 2px 8px}
+.adm-card{display:grid;gap:12px;align-content:start;min-width:0}
+.adm-card .note{margin:0}
+.adm-new{display:grid;gap:14px;margin-bottom:16px}
+.adm-fields{gap:12px}
+.adm-props{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;display:grid;gap:8px;min-width:0}
+.adm-radio{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;cursor:pointer;overflow-wrap:anywhere;min-height:28px}
+.adm-radio input{margin-top:3px;flex:none;width:18px;height:18px}
+.adm-items{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.adm-items li{display:flex;align-items:center;gap:8px;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 10px;font-size:14.5px;background:#fff}
+.adm-items li span{overflow-wrap:anywhere;min-width:0}
+.adm-items .btn{flex:none}
+.adm-add{display:grid;gap:5px}
+.adm-ok{margin:0;color:var(--ok);font-weight:600}
+.adm-card textarea.in{min-height:110px;font-size:14px}
+@media (max-width:900px){.adm-add .obrow{flex-direction:row}.adm-add .obrow .btn{flex:none}}
+/* Mål for samarbejdet (lib/goals.mjs): kort på #/admin/<kunde> og kundens side #/maal. Tryk-flader mindst 44 px (375 px). */
+.adm-goals{display:grid;gap:12px;margin:14px 0;min-width:0}
+.gq-d summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.gq-form{display:grid;gap:14px;min-width:0}
+.gq{border:1px solid var(--line);border-radius:10px;padding:10px 12px 12px;margin:0;display:grid;gap:8px;min-width:0}
+.gq legend{font-weight:600;padding:0 4px;font-size:15px}
+.gq-help{margin:0}
+.gq-opts{display:flex;flex-wrap:wrap;gap:6px}
+.gq-opt{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;background:#fff;font-size:14.5px;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.gq-opt input{width:18px;height:18px;flex:none;margin:0}
+.gq-opt:has(input:checked){border-color:var(--blue);background:var(--blue-soft)}
+.gq-opt:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.gq-sp{border-style:dashed}
+.gq-text{margin:0}
+.gq-w{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gq-w li{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,2fr) auto;gap:10px;align-items:center;font-size:14.5px}
+.gq-wl{overflow-wrap:anywhere}
+@media (max-width:480px){.gq-opt{width:100%}.gq-w li{grid-template-columns:minmax(0,1fr) auto}.gq-w li .bar{grid-column:1/-1;grid-row:2}}

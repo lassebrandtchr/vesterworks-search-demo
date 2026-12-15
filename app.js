@@ -24,12 +24,12 @@ const NAV = [
   { group: 'Indhold', items: [['planlaegger', 'Planlægger'], ['artikler', 'Artikler'], ['billeder', 'Billeder & brand']] },
   { group: 'Målinger', items: [['udvikling', 'Udvikling'], ['trafik', 'Trafik'], ['soegeord', 'Søgeord'], ['ai-synlighed', 'AI-synlighed'], ['site-health', 'Site health']] },
   { group: 'Vækst', items: [['raadgiver', 'Vækst-rådgiver'], ['social', 'Social & lokal'], ['backlinks', 'Backlinks']] },
-  { group: 'Opsætning', items: [['ny-kunde', 'Ny kunde'], ['forbindelser', 'Forbindelser'], ['abonnement', 'Abonnement & forbrug'], ['indstillinger', 'Indstillinger'], ['kom-i-gang', 'Kom i gang']] },
+  { group: 'Opsætning', items: [['admin', 'Kunder (admin)'], ['ny-kunde', 'Ny kunde'], ['forbindelser', 'Forbindelser'], ['abonnement', 'Abonnement & forbrug'], ['indstillinger', 'Indstillinger'], ['kom-i-gang', 'Kom i gang']] },
 ];
 
 function counts() {
   const fails = (S.health.fixture.findings.length || 0) + (S.health.real.length || 0);
-  return { planlaegger: S.plan.items.length, artikler: S.articles.length, 'site-health': fails, backlinks: S.backlinks.items.length, raadgiver: S.advisor?.actions?.length || null, undtagelser: (MODE() === 'server' ? excData?.count : S.exceptions_example?.count) ?? null, social: S.social?.threads?.length || null, forbindelser: `${S.connections.filter((c) => /forbundet \(/.test(c.status)).length + (S.live?.gsc?.ok ? 1 : 0)}/${S.connections.length}` };
+  return { admin: admData()?.customers?.length ?? null, planlaegger: S.plan.items.length, artikler: S.articles.length, 'site-health': fails, backlinks: S.backlinks.items.length, raadgiver: S.advisor?.actions?.length || null, undtagelser: (MODE() === 'server' ? excData?.count : S.exceptions_example?.count) ?? null, social: S.social?.threads?.length || null, forbindelser: `${S.connections.filter((c) => /forbundet \(/.test(c.status)).length + (S.live?.gsc?.ok ? 1 : 0)}/${S.connections.length}` };
 }
 
 // Ikoner til menuen: 24px, streg 1.75, currentColor. Egne tegninger, intet ikonbibliotek.
@@ -50,6 +50,7 @@ const ICON = {
   forbindelser: '<path d="M9 3.5v4M15 3.5v4"/><path d="M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v4.5"/>',
   abonnement: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   indstillinger: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><path d="M4 12h5M13 12h7"/><circle cx="11" cy="12" r="2"/>',
+  admin: '<circle cx="9" cy="8.5" r="3.25"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.5a3 3 0 0 1 0 6M17.5 14.5a5 5 0 0 1 3 5"/>',
   'ny-kunde': '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>',
   'kom-i-gang': '<path d="M5.5 21V4"/><path d="M5.5 4.5h12l-2.5 4 2.5 4h-12"/>',
 };
@@ -348,7 +349,7 @@ function pagetrafik() {
     const maxS = Math.max(1, ...ai.by_source.map((x) => x.sessions));
     return `${G.failed ? `<div class="result bad" role="alert">${esc(G.note || 'Analytics kunne ikke læses.')}</div>` : ''}${G.example ? `<p class="note eks"><strong>${esc(G.note || 'Ikke forbundet: EKSEMPELDATA')}</strong> Forbind Analytics under <a href="#/forbindelser?c=google">Forbindelser</a> (kræver én gang læseadgang til Analytics).</p>` : ''}
     ${G.period ? `<p class="small muted">Periode: <span class="mono">${esc(G.period.from || G.period.startDate || '')} – ${esc(G.period.to || G.period.endDate || '')}</span> · Kilde: ${G.example ? 'EKSEMPELDATA (ikke Analytics)' : 'Google Analytics 4'}</p>` : ''}
-    <div class="grid g3"><div class="card white"><p class="k">Besøg fra AI ${T4}</p><div class="big">${nf.format(ai.total_sessions || 0)}<small> sessioner</small></div><p class="small muted" style="margin-top:6px">ChatGPT, Perplexity, Claude, Gemini, Copilot m.fl. Besøg fra apps uden henvisning tælles ikke.</p></div>
+    <div class="grid g3"><div class="card white"><p class="k">Besøg fra AI ${T4}</p><div class="big">${nf.format(ai.total_sessions || 0)}<small> sessioner</small></div><p class="small muted" style="margin-top:6px">ChatGPT, Perplexity, Claude, Gemini, Copilot, DeepSeek, Grok, Meta AI, Mistral m.fl. Googles egne AI-svar (AI Overviews og AI Mode) tæller som Google, fordi de ikke kan skilles ud. Besøg fra apps uden henvisning tælles ikke.</p></div>
     <div class="card white"><p class="k">Organiske landingssider ${T4}</p><div class="big">${nf.format((G.organic || []).length)}</div></div>
     <div class="card white"><p class="k">Organiske sessioner ${T4}</p><div class="big">${nf.format((G.organic || []).reduce((a, p) => a + (Number(p.sessions) || 0), 0))}</div></div></div>
     <h2 class="sec">AI-trafik pr. kilde</h2>
@@ -408,6 +409,25 @@ function findingHtml(f, real) {
   </dl></div></details>`;
 }
 
+// Observationer (regelbogens scoring 'observe'): nye tjek fra seneste scanning. De tæller ikke i SEO-sundhed eller
+// AI-parathed, før Lasse godkender en ny scoringsversion. Kilden er den officielle side, reglen bygger på.
+function observationsHtml(o) {
+  if (!o) return '';
+  const sev = { 'høj': ['high', 'Høj'], middel: ['medium', 'Middel'], lav: ['low', 'Lav'] };
+  const items = o.items || [];
+  const rows = items.map((x) => {
+    const [cls, word] = sev[x.severity] || ['neutral', x.severity || ''];
+    const src = x.source && safeHref(x.source.url) ? `<a href="${esc(x.source.url)}" target="_blank" rel="noopener noreferrer">${esc(x.source.title || x.source.url)}</a>` : '<span class="muted">Ingen officiel kilde angivet</span>';
+    return `<li class="card white"><div class="row" style="gap:8px;flex-wrap:wrap">${word ? `<span class="tag ${cls}">${esc(word)}</span>` : ''}<b>${esc(x.label)}</b><span class="spacer"></span><span class="mono small">${num(x.count)} ${x.count === 1 ? 'sted' : 'steder'}</span></div>
+      ${x.urls.length ? `<ul class="small mono" style="margin:8px 0 0">${x.urls.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>${x.count > x.urls.length ? `<p class="small muted" style="margin:4px 0 0">Viser ${x.urls.length} af ${num(x.count)}.</p>` : ''}` : ''}
+      <p class="small" style="margin:8px 0 0">Kilde: ${src}</p></li>`;
+  }).join('');
+  return `<h2 class="sec">Nye tjek (påvirker ikke scoren endnu)</h2>
+  ${o.example ? `<p class="note eks"><strong>EKSEMPELDATA.</strong> ${esc(o.note || 'Opfundne observationer.')}</p>` : ''}
+  <p class="small muted">Tjek, vi er begyndt at måle. De tæller ikke i SEO-sundhed eller AI-parathed, før en ny scoringsversion er godkendt.${o.taken_at ? ` Seneste scanning: ${esc(dk(o.taken_at))}.` : ''}</p>
+  ${!o.measured ? `<div class="card white"><p class="muted" style="margin:0">${esc(o.note || 'Ikke målt.')}</p></div>` : items.length ? `<ol class="obs-list" style="list-style:none;padding:0;margin:0;display:grid;gap:10px">${rows}</ol>` : '<div class="card white"><p class="muted" style="margin:0">Ingen af de nye tjek fandt noget i seneste scanning.</p></div>'}`;
+}
+
 function pagesitehealth() {
   const h = S.health;
   const proto = ['Læs den aktuelle værdi og tjek at det er den rigtige side og det rigtige felt', 'Backup af den gamle værdi', 'Skriv én gang', 'Læs igen og sammenlign. Uventet? Stop.', 'Kør detektoren igen', 'Rul tilbage, hvis kontrollen fejler', 'Log hvem, hvad, hvornår, gammel og ny værdi'];
@@ -419,6 +439,7 @@ function pagesitehealth() {
   <h2 class="sec">Testside ${EKS}</h2>
   <p class="note eks"><strong>EKSEMPELDATA.</strong> ${esc(h.fixture_note)} Detektorerne er kørt på den, så du ser rigtige fund fra rigtig kode.</p>
   ${h.fixture.findings.map((f) => findingHtml(f, false)).join('')}
+  ${observationsHtml(h.observations)}
   <h2 class="sec">Sikkerhedsprotokol for hver rettelse</h2>
   <ol class="proto">${proto.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>
   <div class="row" style="margin-top:16px">${disabledBtn('Kør tjek igen', MODE() === 'server' ? 'Kør "npm run health -- --url <adresse>" i terminalen. Knappen er ikke koblet på i denne version.' : 'Virker kun lokalt.', 'hRecheck')}${disabledBtn('Anvend rettelse', 'Slukket: wordpress_write_fixes=false og auto_fix_t2=false.', 'hApply')}</div>`;
@@ -1565,7 +1586,7 @@ function pageundtagelser() {
 }
 
 // Kundens godkendelse: #/godkend?id=…&token=… (tokenet står kun i adressens #-del og sendes i kroppen, aldrig i en URL til serveren).
-const gk = { key: null, data: null, err: null, loading: false, busy: false, msg: '' };
+const gk = { key: null, data: null, err: null, loading: false, busy: false, msg: '', removed: [] };
 
 async function loadApprovalView(id, token) {
   gk.loading = true;
@@ -1587,7 +1608,7 @@ function pagegodkend() {
   if (MODE() !== 'server') { a = S.approval_example; ex = true; }
   else {
     if (!id || !token) return `${intro}<div class="result bad" role="alert">Linket mangler id eller kode. Brug hele linket, du fik tilsendt.</div>`;
-    if (gk.key !== `${id}|${token}`) { Object.assign(gk, { key: `${id}|${token}`, data: null, err: null, busy: false, msg: '' }); loadApprovalView(id, token); }
+    if (gk.key !== `${id}|${token}`) { Object.assign(gk, { key: `${id}|${token}`, data: null, err: null, busy: false, msg: '', removed: [] }); loadApprovalView(id, token); }
     if (gk.err && !gk.data) return `${intro}<div class="result bad" role="alert">${esc(gk.err)}</div>`;
     if (!gk.data) return `${intro}<div class="card white" role="status"><p class="muted" style="margin:0">Henter kladden …</p></div>`;
     a = gk.data;
@@ -1600,18 +1621,122 @@ function pagegodkend() {
   const canAct = MODE() === 'server' && !decided && !gk.busy && !ex;
   const btns = ex
     ? `<div class="row gk-btns"><button class="btn" type="button" disabled aria-describedby="gk-why">Godkend</button><button class="btn ghost" type="button" disabled aria-describedby="gk-why">Afvis</button></div><p class="why-off" id="gk-why">EKSEMPELDATA: knapperne virker kun med et rigtigt link på den lokale server.</p>`
-    : decided ? '' : `<div class="row gk-btns"><button class="btn" type="button" data-act="gk-decide" data-v="approve" ${canAct ? '' : 'disabled'}>Godkend</button><button class="btn ghost" type="button" data-act="gk-decide" data-v="reject" ${canAct ? '' : 'disabled'}>Afvis</button></div>`;
+    : decided ? '' : a.waiting
+      // Linkforslag med gættet adresse (lib/autopilot.mjs AWAITING_REAL_URL): kan ikke godkendes, men gerne afvises.
+      ? `<div class="row gk-btns"><button class="btn" type="button" disabled aria-describedby="gk-wait">Godkend</button><button class="btn ghost" type="button" data-act="gk-decide" data-v="reject" ${canAct ? '' : 'disabled'}>Afvis</button></div><p class="why-off" id="gk-wait">Afventer rigtig adresse: linket kan godkendes, når den nye artikel er udgivet og har sin endelige adresse.</p>`
+      : `<div class="row gk-btns"><button class="btn" type="button" data-act="gk-decide" data-v="approve" ${canAct ? '' : 'disabled'}>Godkend</button><button class="btn ghost" type="button" data-act="gk-decide" data-v="reject" ${canAct ? '' : 'disabled'}>Afvis</button></div>`;
   return `${intro}
   ${ex ? '<div class="note eks"><b>EKSEMPELDATA.</b> Sådan ser kundens godkendelse ud. Opfundet kladde; ingen rigtig kunde.</div>' : ''}
   <div class="card white gk">
     <div class="row exc-top"><span class="tag ${decided ? (a.status === 'godkendt' ? 'ok' : 'high') : 'medium'}">${esc(statusTxt)}</span>${fcTag}<span class="spacer"></span><span class="small muted mono">${esc(dk(a.created_at))}</span></div>
     <h2 class="gk-t">${esc(a.title)}</h2>
     ${fc && !fc.passed ? '<p class="small" style="color:var(--warn)">Faktatjekket er ikke bestået. Kladden bør ikke godkendes.</p>' : ''}
-    <div class="gk-draft" tabindex="0" aria-label="Kladdens tekst">${esc(a.draft?.markdown ?? (a.draft ? JSON.stringify(a.draft, null, 2) : ''))}</div>
+    ${a.kind === 'internal_link' ? gkBacklinkHtml(a.draft) : `<div class="gk-draft" tabindex="0" aria-label="Kladdens tekst">${esc(a.draft?.markdown ?? (a.draft ? JSON.stringify(a.draft, null, 2) : ''))}</div>`}
+    ${gkLinksHtml(a, ex)}
+    ${gkQualityHtml(a.quality)}
     ${btns}
+    ${a.draft?.markdown ? (() => {
+      // Pakken er til at sætte artiklen ind selv (= udgive), så den kræver kundens godkendelse OG bestået faktatjek.
+      const canExport = !ex && a.status === 'godkendt' && fc?.passed === true;
+      const why = ex ? 'EKSEMPELDATA: virker kun med en godkendt kladde på den lokale server.' : a.status !== 'godkendt' ? 'Kan hentes, når kladden er godkendt.' : 'Kan ikke hentes: faktatjekket er ikke bestået.';
+      return `<div class="row" style="margin-top:10px"><button class="btn ghost sm" type="button" data-act="gk-export" ${canExport ? '' : 'disabled aria-describedby="gk-exp-why"'}>Hent pakke (.zip)</button><span class="small muted">HTML, Markdown, meta/JSON-LD og en dansk vejledning til at sætte den ind selv. Laves i browseren; intet sendes.</span></div>${canExport ? '' : `<p class="why-off" id="gk-exp-why">${esc(why)}</p>`}`;
+    })() : ''}
     <div aria-live="polite">${gk.msg}</div>
   </div>
-  <p class="small muted">Godkender du, udgives teksten ved næste ugentlige kørsel, hvis udgivelse er slået til. Spørgsmål? Kontakt jeres kontaktperson hos VesterWorks.</p>`;
+  <p class="small muted">${a.kind === 'internal_link' ? 'Godkender du, betyder det kun, at I gerne vil have linket. Intet ændres på jeres site af sig selv; linket sættes ind i hånden.' : 'Godkender du, udgives teksten ved næste ugentlige kørsel, hvis udgivelse er slået til.'} Spørgsmål? Kontakt jeres kontaktperson hos VesterWorks.</p>`;
+}
+
+// Eksport-pakken bygges i browseren af lib/publishers/export.mjs (samme kode som serveren). Intet sendes nogen steder.
+async function gkExport() {
+  const a = MODE() === 'server' ? gk.data : null;
+  if (!a?.draft?.markdown || a.status !== 'godkendt' || a.fact_check?.passed !== true) return;
+  try {
+    const m = await import('./lib/publishers/export.mjs');
+    const pkg = m.buildExportPackage({ title: a.title, markdown: a.draft.markdown, date: String(a.created_at || '').slice(0, 10) || null });
+    if (!pkg.ok) throw new Error(pkg.error);
+    const url = URL.createObjectURL(new Blob([m.zipFiles(pkg.files)], { type: 'application/zip' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: `${pkg.slug || 'artikel'}.zip` });
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    gk.msg = '<div class="result good" role="status">Pakken er hentet.</div>';
+  } catch (e) { gk.msg = `<div class="result bad" role="alert">Pakken kunne ikke laves: ${esc(String(e?.message || e).slice(0, 150))}</div>`; }
+  rerender();
+}
+
+// Foreslåede interne links: kunden kan fjerne hvert link med ét klik. Serveren bygger teksten igen med applyLinks
+// (POST /view med remove_links; intet gemmes). Valget gemmes først sammen med godkendelsen.
+const GK_SEV = { 'høj': ['high', 'skal rettes'], middel: ['medium', 'bør rettes'], lav: ['neutral', 'råd'] };
+function gkVal(v) {
+  if (v == null) return '–';
+  if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ').slice(0, 200) : 'ingen';
+  if (typeof v === 'object') {
+    if ('form' in v) return v.form ? `${v.form}-form` : 'ikke målt';
+    if ('median' in v) return `${v.median == null ? '–' : num(v.median, 1)} ord${v.min != null ? ` (tilladt ${num(v.min, 1)}-${num(v.max, 1)})` : ''}`;
+    if ('longest' in v) return `${v.longest} ord i træk`;
+    if ('max' in v) return `højst ${v.max}`;
+    return JSON.stringify(v).slice(0, 160);
+  }
+  return typeof v === 'number' ? num(v, Number.isInteger(v) ? 0 : 1) : String(v);
+}
+function gkLinksHtml(a, ex) {
+  const links = Array.isArray(a.draft?.links) ? a.draft.links : null;
+  if (!links) return '';
+  const open = a.status === 'venter';
+  const can = open && !ex && MODE() === 'server' && !gk.busy;
+  const why = ex ? 'EKSEMPELDATA: "Fjern link" virker kun med et rigtigt link på den lokale server.' : !open ? 'Kladden er besvaret; links kan ikke længere ændres.' : '';
+  const rows = links.map((l) => {
+    const gone = gk.removed.includes(l.id);
+    const btn = gone
+      ? `<button class="btn ghost sm" type="button" data-act="gk-relink" data-id="${esc(l.id)}" ${can ? '' : 'disabled'}>Sæt link tilbage</button>`
+      : `<button class="btn ghost sm" type="button" data-act="gk-unlink" data-id="${esc(l.id)}" ${can ? '' : 'disabled'} aria-label="Fjern linket ${esc(l.anchor)}">Fjern link</button>`;
+    return `<li class="gk-link"><div class="row" style="gap:8px;flex-wrap:wrap"><b>"${esc(l.anchor)}"</b><span class="small muted">→</span><span class="mono small">${esc(l.url)}</span>${gone ? '<span class="tag high">Fjernet</span>' : ''}<span class="spacer"></span>${btn}</div><p class="small muted" style="margin:4px 0 0">${esc(l.reason_da || '')}</p></li>`;
+  }).join('');
+  const warn = (a.draft.link_warnings || []).map((w) => `<p class="small" style="margin:4px 0">${esc(w)}</p>`).join('');
+  return `<div class="gk-links" style="margin-top:14px"><h3 class="sec" style="margin:0 0 6px">Links til jeres egne sider (${links.length - gk.removed.length} af ${links.length})</h3>
+    <p class="small muted" style="margin:0 0 8px">Systemet har kun sat links ind, hvor afsnittet handler om den side, der linkes til. Fjern dem, I ikke vil have.</p>
+    ${links.length ? `<ul class="gk-linklist" style="list-style:none;padding:0;margin:0;display:grid;gap:10px">${rows}</ul>` : '<p class="small muted">Ingen links foreslået.</p>'}
+    ${warn}${why ? `<p class="why-off">${esc(why)}</p>` : ''}</div>`;
+}
+// Forslag om et link FRA en eksisterende side TIL den nye artikel (internal_backlink_suggestions). Intet skrives på sitet.
+function gkBacklinkHtml(d) {
+  if (!d) return '';
+  const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  return `<dl class="kv" style="margin:10px 0">${row('Fra jeres side', `${esc(d.from_title || '')}<br><span class="mono small">${esc(d.from_url || '')}</span>`)}${row('Til den nye artikel', `<span class="mono small">${esc(d.to_url || '')}</span>${d.to_url_provisional ? ' <span class="tag neutral">afventer rigtig adresse</span>' : ''}`)}${row('Foreslået linktekst', d.anchor_suggestion ? `"${esc(d.anchor_suggestion)}"` : '<span class="muted">Ingen forslag; vælg selv en beskrivende tekst</span>')}${row('Hvorfor', esc(d.reason_da || ''))}</dl>`;
+}
+function gkQualityHtml(q) {
+  if (!q || (!q.voice && !q.template && !q.blocking)) return '';
+  const tick = (ok) => (ok ? '<span class="tag ok">OK</span>' : '<span class="tag high">Ikke OK</span>');
+  let voice = '';
+  if (q.voice) {
+    voice = q.voice.skipped
+      ? `<p class="small muted">${esc(q.voice.reason || 'Ikke målt: ingen stemmeprofil for jeres site endnu.')}</p>`
+      : `<ul style="list-style:none;padding:0;margin:0;display:grid;gap:6px">${q.voice.checks.map((c) => { const [cls, w] = GK_SEV[c.severity] || ['neutral', c.severity]; return `<li class="small">${tick(c.ok)} ${esc(c.label)} ${c.ok ? '' : `<span class="tag ${cls}">${esc(w)}</span>`}<br><span class="muted">Kladden: ${esc(gkVal(c.measured))} · Jeres site: ${esc(gkVal(c.site))}</span></li>`; }).join('')}</ul>`;
+  }
+  let tpl = '';
+  if (q.template) {
+    const bad = q.template.checks.filter((c) => !c.ok);
+    tpl = `<p class="small" style="margin:0">${q.template.ok ? 'Teksten bruger kun almindelig opbygning (overskrifter, afsnit, lister, tabeller) og ingen egne farver, skrifttyper eller klasser.' : 'Teksten bruger opsætning, der ikke findes på jeres site:'}${q.template.template_found ? '' : ' Ingen skabelon fundet hos jer, så kun ren opbygning er tilladt.'}</p>${bad.length ? `<ul class="small">${bad.map((c) => `<li>${esc(c.label)}: ${esc(gkVal(c.measured))}</li>`).join('')}</ul>` : ''}`;
+  }
+  const list = (xs, cls) => (xs && xs.length ? `<ul class="small" style="margin:4px 0">${xs.map((b) => `<li><span class="tag ${cls}">${cls === 'high' ? 'Stopper' : 'Bemærk'}</span> ${esc(b.label)}${b.detail ? `: ${esc(b.detail)}` : ''}</li>`).join('')}</ul>` : '');
+  return `<details class="gk-q" style="margin-top:14px"${q.blocking?.length ? ' open' : ''}><summary><b>Tjek af stemme, opsætning og links</b> ${q.blocking ? (q.blocking.length ? `<span class="tag high">${q.blocking.length} skal rettes</span>` : '<span class="tag ok">Intet stopper kladden</span>') : ''}</summary>
+    ${q.note ? `<p class="small muted">${esc(q.note)}</p>` : ''}
+    ${q.voice ? `<p class="k" style="margin-top:10px">Lyder den som jer?</p>${voice}` : ''}
+    ${q.template ? `<p class="k" style="margin-top:10px">Ser den ud som jeres site?</p>${tpl}` : ''}
+    ${list(q.blocking, 'high')}${list(q.warnings, 'medium')}
+  </details>`;
+}
+async function gkToggleLink(linkId, remove) {
+  const { id, token } = gkParams();
+  if (MODE() !== 'server' || gk.busy || !id || !token || !linkId) return;
+  const next = remove ? [...new Set([...gk.removed, linkId])] : gk.removed.filter((x) => x !== linkId);
+  gk.busy = true; gk.msg = ''; rerender();
+  try {
+    const r = await fetch(`api/approvals/${encodeURIComponent(id)}/view`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, remove_links: next }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { gk.removed = next; gk.data = j.approval; gk.msg = next.length ? `<div class="result good" role="status">${next.length === 1 ? '1 link er' : `${next.length} links er`} fjernet i visningen. Det gemmes, når I trykker Godkend.</div>` : ''; }
+    else gk.msg = `<div class="result bad" role="alert">${esc(j.error || 'Linket kunne ikke fjernes.')}</div>`;
+  } catch { gk.msg = '<div class="result bad" role="alert">Kunne ikke nå serveren.</div>'; }
+  gk.busy = false; rerender();
 }
 
 async function gkDecide(decision) {
@@ -1619,23 +1744,660 @@ async function gkDecide(decision) {
   if (MODE() !== 'server' || gk.busy || !id || !token) return;
   gk.busy = true; gk.msg = ''; rerender();
   try {
-    const r = await fetch(`api/approvals/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision, token }) });
+    const r = await fetch(`api/approvals/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision, token, ...(decision === 'approve' && gk.removed.length ? { remove_links: gk.removed } : {}) }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { gk.data = j.approval; gk.msg = `<div class="result good" role="status">${decision === 'approve' ? 'Tak. Kladden er godkendt.' : 'Tak. Kladden er afvist og bliver ikke brugt.'}</div>`; }
+    if (r.ok) { gk.data = j.approval; gk.removed = []; gk.msg = `<div class="result good" role="status">${decision === 'approve' ? 'Tak. Kladden er godkendt.' : 'Tak. Kladden er afvist og bliver ikke brugt.'}</div>`; }
     else gk.msg = `<div class="result bad" role="alert">${esc(j.error || 'Svaret blev ikke gemt.')}</div>`;
   } catch { gk.msg = '<div class="result bad" role="alert">Kunne ikke nå serveren. Svaret er ikke gemt.</div>'; }
   gk.busy = false; rerender();
 }
 
-const PAGES = { undtagelser: pageundtagelser, godkend: pagegodkend, raadgiver: pageraadgiver, social: pagesocial, overblik: pageOverblik, planlaegger: pageplanlaegger, artikler: pageartikler, billeder: pagebilleder, trafik: pagetrafik, soegeord: pagesoegeord, 'ai-synlighed': pageaisynlighed, 'site-health': pagesitehealth, backlinks: pagebacklinks, forbindelser: pageforbindelser, abonnement: pageabonnement, indstillinger: pageindstillinger, 'kom-i-gang': pagekomigang, 'ny-kunde': pagenykunde, udvikling: pageudvikling };
-const TITLES = { undtagelser: 'Undtagelser', godkend: 'Til godkendelse', raadgiver: 'Vækst-rådgiver', social: 'Social & lokal', overblik: 'Overblik', planlaegger: 'Planlægger', artikler: 'Artikler', billeder: 'Billeder & brand', trafik: 'Trafik', soegeord: 'Søgeord', 'ai-synlighed': 'AI-synlighed', 'site-health': 'Site health', backlinks: 'Backlinks', forbindelser: 'Forbindelser', abonnement: 'Abonnement & forbrug', indstillinger: 'Indstillinger', 'kom-i-gang': 'Kom i gang', 'ny-kunde': 'Ny kunde', udvikling: 'Udvikling' };
+/* ---------- Kunder (admin): forbindelser pr. kunde ---------- */
+// Server: /api/admin/*. Statisk preview: S.admin_example (EKSEMPELDATA bagt ind af serveren) eller pladsholderen herunder.
+// Intet sendes til kunden herfra: "Kopiér besked" lægger kun teksten i udklipsholderen. Application passwords holdes aldrig i JS-tilstand.
+const ADMIN_PLACEHOLDER = {
+  example: true,
+  note: 'Pladsholder i app.js: serveren har endnu ikke bagt et admin-eksempel ind. Opfundet kunde; ingen rigtige forbindelser.',
+  save_enabled: false,
+  customers: [{
+    slug: 'eksempel-auto', name: 'EKSEMPEL: Eksempel Auto Østby', domain: 'eksempel-auto.invalid', city: 'Østby', branch: 'Bilforhandler',
+    connections: {
+      gsc: { state: 'connected', property_id: 'sc-domain:eksempel-auto.invalid', label: 'sc-domain:eksempel-auto.invalid', checked_at: '2026-12-14T07:00:00.000Z' },
+      ga4: { state: 'missing', reason: 'EKSEMPEL: kunden har ikke givet adgang endnu.' },
+      gbp: { state: 'error', reason: 'EKSEMPEL: Google svarede 403. Adgangen er måske trukket tilbage.', checked_at: '2026-12-14T07:00:00.000Z' },
+      wordpress: { state: 'connected', username: 'eksempel-redaktor', role: 'editor', wp_version: '6.7', yoast: true, checked_at: '2026-12-13T09:00:00.000Z' },
+      ai_prompts: { state: 'connected', count: 3 },
+      competitors: { state: 'missing', count: 0, reason: 'EKSEMPEL: ingen konkurrenter valgt endnu.' },
+    },
+    prompts: ['EKSEMPEL: Hvor kan jeg få bilen synet i Østby?', 'EKSEMPEL: Hvad koster et serviceeftersyn?', 'EKSEMPEL: Hvilket værksted i Østby er bedst til elbiler?'],
+    competitors: [],
+  }],
+};
+const ADM_SVC = [['gsc', 'Search Console'], ['ga4', 'GA4'], ['gbp', 'Google Business Profile'], ['wordpress', 'WordPress'], ['ai_prompts', 'AI-testspørgsmål'], ['competitors', 'Konkurrenter']];
+const ADM_STATE = { connected: ['ok', '✓', 'Koblet på'], missing: ['medium', '○', 'Mangler'], error: ['high', '!', 'Fejl ved læsning'], not_relevant: ['neutral', '–', 'Ikke relevant'] };
+// Grænserne kommer fra serveren/eksemplet (ADMIN_LIMITS i lib/admin_example.mjs); 10 og 5 er kun reserve, hvis de mangler.
+const admLimit = (svc) => admData()?.limits?.[svc] ?? ADM_LIST[svc].max;
+const ADM_LIST = { ai_prompts: { kind: 'prompts', field: 'prompts', max: 10, unit: 'spørgsmål', ph: 'Fx: Hvor kan jeg få bilen synet i Roskilde?' }, competitors: { kind: 'competitors', field: 'domains', max: 5, unit: 'domæner', ph: 'Fx: konkurrent.dk' } };
+const ADM_STEPS = {
+  gsc: ['Bed kunden åbne Search Console → Indstillinger → Brugere og tilladelser og tilføje din Google-konto med tilladelsen "Fuld". Fuld giver læseadgang til data (fx URL-inspektion og sitemaps), ikke ejerskab.', 'Tryk "Kopiér besked til kunden", og send beskeden selv fra din egen mail.', 'Når kunden har svaret, tryk "Tjek adgang", vælg ejendommen og tryk "Brug denne".'],
+  ga4: ['Bed kunden åbne Google Analytics → Administrator → Adgangsstyring for ejendom og tilføje din Google-konto som "Seer".', 'Tryk "Kopiér besked til kunden", og send beskeden selv.', 'Tryk "Tjek adgang", vælg ejendommen og tryk "Brug denne".'],
+  gbp: ['Bed kunden åbne sin virksomhedsprofil på Google → Profilindstillinger → Personer og adgang og tilføje din Google-konto som administrator.', 'Tryk "Kopiér besked til kunden", og send beskeden selv.', 'Tryk "Tjek adgang", vælg profilen og tryk "Brug denne".'],
+};
+const ADM_WP_STEPS = ['Log ind i kundens WordPress som administrator (eller bed kunden gøre det).', 'Gå til Brugere → Profil og rul ned til "Adgangskoder til programmer" (Application Passwords).', 'Skriv navnet "VesterWorks Search", og tryk "Tilføj ny adgangskode til program".', 'Kopiér adgangskoden og sæt den ind herunder. WordPress viser den kun én gang.'];
 
-let currentPage = null;
+const adm = { data: null, err: null, loading: false, at: 0, chip: null, newOpen: false, newBusy: false, newMsg: null, newDraft: { domain: '', name: '', city: '', branch: '' }, allBusy: false, allMsg: null };
+// Samtykke pr. type: search = Search Console + GA4 (kun læsning), gbp = Business Profile (separat, se notice).
+// Hvert link virker én gang: når det er åbnet, skjules det, og et nyt hentes, når fanen får fokus igen eller ved "Opdatér".
+const admConsent = { search: { data: null, err: null, loading: false, at: 0, used: false }, gbp: { data: null, err: null, loading: false, at: 0, used: false } };
+function admConsentReset() { for (const k of Object.keys(admConsent)) Object.assign(admConsent[k], { data: null, err: null, at: 0, used: false }); }
+const admC = {}; // pr. kunde: Google-ejendomme, beskeder, lister. Aldrig adgangskoder.
+let routeSub = '';
+
+const admStatic = () => MODE() !== 'server';
+// Statisk preview: eksemplet bages ind i S.admin_example eller hentes fra lib/admin_example.mjs (EXAMPLE_ADMIN). Ellers pladsholderen.
+const admEx = { data: null, tried: false };
+function admLoadExample() {
+  if (admEx.tried) return;
+  admEx.tried = true;
+  import('./lib/admin_example.mjs').then((m) => { if (m.EXAMPLE_ADMIN?.customers) admEx.data = m.EXAMPLE_ADMIN; }).catch(() => { /* ikke kopieret til dist/: brug pladsholderen */ }).finally(() => { if (currentPage === 'admin') rerender(); else if (S) renderNav(currentPage); });
+}
+const admData = () => {
+  if (!admStatic()) return adm.data;
+  if (S.admin_example) return S.admin_example;
+  admLoadExample();
+  return admEx.data || ADMIN_PLACEHOLDER;
+};
+const admSlugUrl = (slug) => `api/admin/customers/${encodeURIComponent(slug)}`;
+function admCust(slug) {
+  if (!admC[slug]) admC[slug] = { props: {}, msg: {}, copy: {}, wpUser: null, wpSite: null, wpBusy: false, wpMsg: null, refreshBusy: false, refreshMsg: null, lists: {} };
+  return admC[slug];
+}
+const admMsg = (m) => (m ? `<div class="result ${m.info ? 'info' : m.ok ? 'good' : 'bad'}" role="${m.ok ? 'status' : 'alert'}">${m.html || esc(m.text)}</div>` : '');
+const admWhy = 'Virker kun på den lokale server (npm start). Preview-siden sender og gemmer intet.';
+// Knap: i statisk preview slået fra med begrundelse, der kan nås med tastatur (aria-describedby) og mus (title).
+function admBtn(label, act, { cls = '', data = '', disabled = false, type = 'button' } = {}) {
+  if (admStatic()) return `<button class="btn ${cls}" type="button" disabled title="${esc(admWhy)}" aria-describedby="adm-why">${esc(label)}</button>`;
+  return `<button class="btn ${cls}" type="${type}" ${act ? `data-act="${act}"` : ''} ${data} ${disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+}
+
+async function admFetchJson(url, { method = 'GET', body } = {}) {
+  try {
+    const r = await fetch(url, method === 'GET' ? {} : { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? '{}' : JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j?.ok === false) return { ok: false, reason: j?.reason || j?.error || `Serveren afviste kaldet (${r.status}).`, j };
+    return { ok: true, j };
+  } catch { return { ok: false, reason: 'Kunne ikke nå den lokale server. Tjek at npm start kører, og prøv igen.' }; }
+}
+
+async function admLoad(force = false) {
+  if (admStatic() || adm.loading || (!force && adm.err && Date.now() - adm.at < 30000)) return;
+  adm.loading = true;
+  const r = await admFetchJson('api/admin/customers');
+  if (r.ok && Array.isArray(r.j.customers)) { adm.data = r.j; adm.err = null; }
+  else { adm.err = r.ok ? 'Serveren sendte et uventet svar uden kundeliste.' : r.reason; adm.at = Date.now(); }
+  adm.loading = false;
+  if (currentPage === 'admin') rerender(); else renderNav(currentPage);
+}
+
+async function admLoadConsent(kind = 'search') {
+  const K = admConsent[kind];
+  if (admStatic() || K.loading || K.data || K.used || (K.err && Date.now() - K.at < 30000)) return;
+  K.loading = true;
+  const r = await admFetchJson(`api/admin/google/consent-url?kind=${encodeURIComponent(kind)}`);
+  if (r.ok) { K.data = r.j; K.err = null; } else { K.err = r.reason; K.at = Date.now(); }
+  K.loading = false;
+  if (currentPage === 'admin') rerender();
+}
+// Tilbage fra Google-fanen: brugte links er døde, så hent nye og opdatér kundelisten.
+window.addEventListener('focus', () => {
+  if (admStatic() || currentPage !== 'admin' || !Object.values(admConsent).some((k) => k.used)) return;
+  admConsentReset();
+  admLoad(true);
+});
+
+const admItemText = (x) => (typeof x === 'string' ? x : x?.text ?? x?.question ?? x?.prompt ?? x?.domain ?? '');
+function admParseList(j, svc) {
+  const { kind, field } = ADM_LIST[svc];
+  const arr = Array.isArray(j) ? j : j?.[field] ?? j?.[kind] ?? j?.items ?? [];
+  return Array.isArray(arr) ? arr.map(admItemText).filter(Boolean) : [];
+}
+
+async function admLoadList(slug, svc) {
+  const L = admCust(slug).lists[svc] ||= { items: null, err: null, loading: false, at: 0, dirty: false, draft: '', busy: false, msg: null };
+  if (admStatic() || L.loading || L.items || (L.err && Date.now() - L.at < 30000)) return;
+  L.loading = true;
+  const { kind } = ADM_LIST[svc];
+  const r = await admFetchJson(`${admSlugUrl(slug)}/${kind}`);
+  if (r.ok) { L.items = admParseList(r.j, svc); if (Number.isFinite(r.j?.max)) L.max = r.j.max; L.err = null; } else { L.err = r.reason; L.at = Date.now(); }
+  L.loading = false;
+  if (currentPage === 'admin') rerender();
+}
+
+function admChip(slug, svc, label, conn) {
+  const st = conn?.state && ADM_STATE[conn.state] ? conn.state : 'missing';
+  const [cls, sym, word] = ADM_STATE[st];
+  const count = conn?.count != null && (svc === 'ai_prompts' || svc === 'competitors') ? ` (${nf.format(conn.count)})` : '';
+  const reason = conn?.reason || (st === 'connected' ? (conn?.label || 'Forbindelsen virker.') : '');
+  const key = `${slug}|${svc}`;
+  const open = adm.chip === key;
+  const rid = `adm-r-${esc(slug)}-${svc}`;
+  return `<li><button type="button" class="tag ${cls} achip" data-act="adm-chip" data-key="${esc(key)}" ${reason ? `title="${esc(reason)}" aria-expanded="${open}" aria-controls="${rid}"` : 'aria-disabled="true"'}><span aria-hidden="true" class="achip-s">${sym}</span> ${esc(label)}: ${esc(word)}${esc(count)}</button>${reason && open ? `<p class="adm-reason small" id="${rid}">${esc(reason)}</p>` : ''}</li>`;
+}
+
+function pageadmin() {
+  if (routeSub) return admDetail(routeSub);
+  const st = admStatic();
+  const d = admData();
+  const right = `<div class="row">${admBtn(adm.newOpen ? 'Luk formularen' : 'Ny kunde', 'adm-new', { cls: adm.newOpen ? 'ghost' : '' })}${admBtn(adm.allBusy ? 'Opdaterer …' : 'Opdatér alle', 'adm-refresh-all', { cls: 'ghost', disabled: adm.allBusy || !d?.customers?.length })}</div>`;
+  const intro = head('Opsætning · kunder (admin)', 'Kunder og <mark>forbindelser</mark>', 'Her ser du for hver kunde, hvad der er koblet på, og hvad der mangler. Tryk på en kunde for at koble resten på. Intet sendes til kunden herfra.', right);
+  const ex = st ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(d?.note || 'Opfundne kunder til preview.')} <span id="adm-why">${esc(admWhy)}</span></div>` : '';
+  if (!st && !d) {
+    if (adm.err) return `${intro}<div class="result bad" role="alert"><b>Kundelisten kunne ikke hentes.</b> ${esc(adm.err)}<br><span class="small">Næste skridt: tjek at den lokale server kører (npm start), og genindlæs siden.</span></div>`;
+    admLoad();
+    return `${intro}<div class="card white" role="status"><p class="muted" style="margin:0">Henter kunder …</p></div>`;
+  }
+  const custs = Array.isArray(d?.customers) ? d.customers : [];
+  const saveNote = !st && d && d.save_enabled === false ? '<p class="note"><strong>Gemning er slået fra.</strong> Du kan se og tjekke alt. Prøver du at gemme, svarer serveren med begrundelsen. Det tændes i <span class="mono">config/features.json</span>, når Lasse har sagt ja.</p>' : '';
+  const nd = adm.newDraft;
+  const form = adm.newOpen && !st ? `<form class="card white form adm-new" id="admNewForm" novalidate aria-labelledby="adm-new-h">
+    <h2 class="adm-h" id="adm-new-h">Ny kunde</h2>
+    <div class="grid g2 adm-fields">
+      <label class="f" for="admNewDomain">Domæne <span class="hint">Uden https://, fx kunde.dk</span><input class="in" id="admNewDomain" name="domain" inputmode="url" autocomplete="off" spellcheck="false" required value="${esc(nd.domain)}"></label>
+      <label class="f" for="admNewName">Navn<input class="in" id="admNewName" name="name" autocomplete="off" required value="${esc(nd.name)}"></label>
+      <label class="f" for="admNewCity">By<input class="in" id="admNewCity" name="city" autocomplete="off" value="${esc(nd.city)}"></label>
+      <label class="f" for="admNewBranch">Branche <span class="hint">Fx bilforhandler, autoværksted</span><input class="in" id="admNewBranch" name="branch" autocomplete="off" value="${esc(nd.branch)}"></label>
+    </div>
+    <div class="row"><button class="btn" type="submit" ${adm.newBusy ? 'disabled' : ''}>${adm.newBusy ? 'Opretter …' : 'Opret kunde'}</button><button class="btn quiet" type="button" data-act="adm-new">Annullér</button></div>
+    <div aria-live="polite">${admMsg(adm.newMsg)}</div></form>` : '';
+  const list = custs.length
+    ? `<ul class="adm-list">${custs.map((c) => `<li class="card white adm-row"><div class="adm-row-top"><h2 class="adm-h"><a href="#/admin/${esc(encodeURIComponent(c.slug))}">${esc(c.name || c.domain)}</a>${d.example ? ` ${EKS}` : ''}</h2><span class="adm-dom mono small">${esc(c.domain)}${c.city ? ` · ${esc(c.city)}` : ''}</span></div><ul class="adm-chips" aria-label="Forbindelser for ${esc(c.name || c.domain)}">${ADM_SVC.map(([svc, label]) => admChip(c.slug, svc, label, c.connections?.[svc])).join('')}</ul></li>`).join('')}</ul>`
+    : `<div class="card white exc-empty" role="status"><p class="k">Ingen kunder</p><p style="margin:0">Ingen kunder endnu. Tryk Ny kunde for at koble den første på.</p></div>`;
+  return `${intro}${ex}${saveNote}${form}<div aria-live="polite">${admMsg(adm.allMsg)}</div>${list}`;
+}
+
+function admStatusLine(conn) {
+  const st = conn?.state && ADM_STATE[conn.state] ? conn.state : 'missing';
+  const [cls, sym, word] = ADM_STATE[st];
+  const bits = [];
+  if (conn?.label || conn?.property_id) bits.push(`<span class="mono">${esc(conn.label || conn.property_id)}</span>`);
+  if (conn?.checked_at) bits.push(`tjekket ${esc(dk(conn.checked_at))}`);
+  return `<div class="row"><span class="tag ${cls}"><span aria-hidden="true">${sym}</span> ${esc(word)}</span>${bits.length ? `<span class="small muted adm-dom">${bits.join(' · ')}</span>` : ''}</div>${conn?.reason ? `<p class="small adm-reason">${esc(conn.reason)}</p>` : ''}`;
+}
+
+function admGoogleCard(c, svc, label) {
+  const conn = c.connections?.[svc];
+  const C = admCust(c.slug);
+  const P = C.props[svc];
+  const kind = svc === 'gbp' ? 'gbp' : 'search';
+  const K = admConsent[kind];
+  const cs = K.data;
+  const missing = !admStatic() && cs && Array.isArray(cs.missing_scopes) && cs.missing_scopes.length;
+  const lead = kind === 'gbp'
+    ? '<strong>Business Profile er ikke forbundet.</strong> Det skal du (Lasse) gøre selv én gang med din egen Google-konto. Det er et separat samtykke, fordi Google ikke har en ren læseadgang til Business Profile.'
+    : '<strong>Google mangler adgang.</strong> Det skal du (Lasse) gøre selv én gang: log ind med din egen Google-konto og godkend. Kun læseadgang til Search Console og Analytics.';
+  const btn = kind === 'gbp' ? 'Forbind Business Profile' : 'Giv adgang i Google';
+  const consent = !admStatic() && K.used
+    ? `<div class="note info" role="status"><p style="margin:0">Linket er brugt. Gå tilbage hertil, når du har godkendt (eller annulleret) i Google; siden henter så et nyt link og tjekker adgangen.</p></div>`
+    : missing
+      ? `<div class="note warn"><p style="margin:0 0 8px">${lead}</p>${cs.notice ? `<p class="small" style="margin:0 0 8px">${esc(cs.notice)}</p>` : ''}${cs.url ? `<a class="btn sm" href="${esc(cs.url)}" target="_blank" rel="noopener noreferrer" data-act="adm-consent-open" data-kind="${kind}">${btn}</a>` : ''}${cs.reason ? `<p class="small" style="margin:8px 0 0">${esc(cs.reason)}</p>` : ''}</div>` : '';
+  let props = '';
+  if (P?.loading) props = '<p class="small muted" role="status">Henter ejendomme fra Google …</p>';
+  else if (P?.err) props = `<div class="result bad" role="alert">${esc(P.err)}<br><span class="small">Næste skridt: tjek at kunden har givet adgang, og tryk Tjek adgang igen.</span></div>`;
+  else if (P?.items && !P.items.length) props = `<div class="result info" role="status">${esc(P.reason || 'Google viser ingen ejendomme for dette domæne endnu. Kunden har måske ikke givet adgang.')} Send beskeden, og tjek igen senere.</div>`;
+  else if (P?.items) {
+    const sel = P.sel ?? P.items.find((i) => i.match)?.id ?? null;
+    props = `<fieldset class="adm-props"><legend class="small"><b>Vælg ${esc(label)}-ejendom</b></legend>${P.items.map((i, n) => `<label class="adm-radio"><input type="radio" name="adm-prop-${svc}" value="${esc(i.id)}" data-i="${n}" ${String(i.id) === String(sel) ? 'checked' : ''}> <span>${esc(i.label || i.id)}${i.match ? ' <span class="tag ok">Passer til domænet</span>' : ''}</span></label>`).join('')}</fieldset>
+      <div class="row">${admBtn(P.busy ? 'Gemmer …' : 'Brug denne', 'adm-use', { data: `data-svc="${svc}"`, disabled: P.busy })}</div>`;
+  }
+  const copy = C.copy[svc];
+  const copyFb = copy?.text != null ? `<label class="f small">Kopiér teksten selv (markér og kopiér)<textarea class="in" readonly rows="5">${esc(copy.text)}</textarea></label>` : copy?.err ? `<div class="result bad" role="alert">${esc(copy.err)}</div>` : copy?.ok ? '<p class="small adm-ok" role="status"><span aria-hidden="true">✓</span> Kopieret. Indsæt beskeden i din egen mail til kunden.</p>' : '';
+  return `<section class="card white adm-card" aria-labelledby="adm-h-${svc}"><h2 class="adm-h" id="adm-h-${svc}">${esc(label)}</h2>${admStatusLine(conn)}
+    <ol class="steps">${ADM_STEPS[svc].map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${consent}
+    <div class="row">${admBtn('Kopiér besked til kunden', 'adm-copy', { cls: 'ghost sm', data: `data-svc="${svc}"` })}${admBtn(P?.loading ? 'Tjekker …' : 'Tjek adgang', 'adm-props', { cls: 'sm', data: `data-svc="${svc}"`, disabled: P?.loading })}</div>
+    <div aria-live="polite">${copyFb}${props}${admMsg(C.msg[svc])}</div></section>`;
+}
+
+// Platform og leveringsmåde (lib/platform_detect.mjs + lib/publishers/index.mjs deliveryFor). Findes ved "Opdatér".
+function admPlatformCard(c) {
+  const p = c.platform || { state: 'missing', reason: 'Ikke tjekket endnu. Tryk "Opdatér" for at læse forsiden én gang.' };
+  const d = c.delivery || { mode: 'export', label: 'Pakke til download', reason: 'Platformen er ikke fundet endnu.' };
+  const found = p.state === 'connected' ? `<p class="small" style="margin:0"><b>${esc(p.name || p.platform)}</b> · sikkerhed ${Math.round((Number(p.confidence) || 0) * 100)} %${p.headless ? ` · tegn på ${esc(p.headless)}` : ''}</p>${(p.evidence || []).length ? `<ul class="small adm-reason">${p.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}` : '';
+  return `<section class="card white adm-card" aria-labelledby="adm-h-platform"><h2 class="adm-h" id="adm-h-platform">Platform og levering</h2>${admStatusLine({ ...p, label: undefined, property_id: undefined })}${found}
+    <p class="small" style="margin:8px 0 0">Levering: <span class="tag ${d.mode === 'draft' ? 'ok' : 'neutral'}">${esc(d.label)}</span></p>${d.reason ? `<p class="small adm-reason">${esc(d.reason)}</p>` : ''}</section>`;
+}
+
+function admWpCard(c) {
+  const conn = c.connections?.wordpress || {};
+  const C = admCust(c.slug);
+  const st = admStatic();
+  const yn = (v) => (v == null ? 'ukendt' : v ? 'ja' : 'nej');
+  const known = conn.username || conn.role || conn.wp_version || conn.yoast != null
+    ? `<p class="small" style="margin:0">Bruger: ${esc(conn.username || 'ukendt')} · rolle: ${esc(conn.role || 'ukendt')} · WordPress ${esc(conn.wp_version || 'ukendt')} · Yoast: ${yn(conn.yoast)}</p>` : '';
+  const user = C.wpUser ?? conn.username ?? '';
+  const site = C.wpSite ?? '';
+  return `<section class="card white adm-card" aria-labelledby="adm-h-wordpress"><h2 class="adm-h" id="adm-h-wordpress">WordPress</h2>${admStatusLine(conn)}${known}
+    <p class="small" style="margin:4px 0 0"><b>Sådan laver du et application password:</b></p>
+    <ol class="steps">${ADM_WP_STEPS.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    <form class="form" id="admWpForm" data-slug="${esc(c.slug)}" autocomplete="off" novalidate>
+      <label class="f" for="admWpSite">Site-adresse <span class="hint">Valgfri. Tom = https://${esc(c.domain)}</span><input class="in" id="admWpSite" name="site_url" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(site)}" ${st ? 'readonly aria-readonly="true"' : ''}></label>
+      <label class="f" for="admWpUser">Brugernavn<input class="in" id="admWpUser" name="username" autocomplete="off" spellcheck="false" required value="${esc(user)}" ${st ? 'readonly aria-readonly="true"' : ''}></label>
+      <label class="f" for="admWpPw">Application password <span class="hint">Sendes kun til den lokale server til dette ene tjek. Feltet tømmes med det samme.</span><input class="in" id="admWpPw" name="app_password" type="password" autocomplete="new-password" spellcheck="false" required ${st ? 'readonly aria-readonly="true"' : ''}></label>
+      <div class="row">${admBtn(C.wpBusy ? 'Tjekker …' : 'Tjek forbindelse', '', { type: 'submit', disabled: C.wpBusy })}</div>
+    </form><div aria-live="polite">${admMsg(C.wpMsg)}</div></section>`;
+}
+
+function admListCard(c, svc, label) {
+  const { unit, ph } = ADM_LIST[svc];
+  const conn = c.connections?.[svc];
+  const st = admStatic();
+  const C = admCust(c.slug);
+  const L = C.lists[svc] ||= { items: null, err: null, loading: false, at: 0, dirty: false, draft: '', busy: false, msg: null };
+  const max = L.max ?? admLimit(svc);
+  const exArr = st ? c[ADM_LIST[svc].kind] ?? c[ADM_LIST[svc].field] : null;
+  if (st && !L.items && Array.isArray(exArr)) L.items = exArr.map(admItemText).filter(Boolean);
+  if (st && !L.items) return `<section class="card white adm-card" aria-labelledby="adm-h-${svc}"><h2 class="adm-h" id="adm-h-${svc}">${esc(label)}</h2>${admStatusLine(conn)}<p class="small" style="margin:0">EKSEMPELDATA: ${nf.format(conn?.count ?? 0)} ${unit} er valgt (højst ${max}). Selve listen kan ses og rettes på den lokale server.</p><div class="row">${admBtn('Tilføj', '')}${admBtn('Gem listen', '')}</div></section>`;
+  const head2 = `<h2 class="adm-h" id="adm-h-${svc}">${esc(label)}</h2>${admStatusLine(conn)}`;
+  if (!st && !L.items) {
+    if (L.err) return `<section class="card white adm-card" aria-labelledby="adm-h-${svc}">${head2}<div class="result bad" role="alert">${esc(L.err)}<br><span class="small">Næste skridt: genindlæs siden om lidt.</span></div></section>`;
+    return `<section class="card white adm-card" aria-labelledby="adm-h-${svc}">${head2}<p class="small muted" role="status">Henter listen …</p></section>`;
+  }
+  const items = L.items;
+  const full = items.length >= max;
+  const what = svc === 'competitors' ? 'Konkurrenternes offentlige sider læses høfligt én gang om ugen. Skriv kun domænet.' : 'Spørgsmål, som kunderne kunne stille en AI. Vi tester, om kunden bliver nævnt i svaret.';
+  return `<section class="card white adm-card" aria-labelledby="adm-h-${svc}">${head2}
+    <p class="small" style="margin:0">${esc(what)} <b>${nf.format(items.length)}/${max} ${unit}</b> (højst ${max}).</p>
+    ${items.length ? `<ul class="adm-items">${items.map((x, i) => `<li><span>${esc(x)}</span>${st ? '' : `<button class="btn quiet sm" type="button" data-act="adm-list-del" data-svc="${svc}" data-i="${i}" aria-label="Fjern: ${esc(x)}">Fjern</button>`}</li>`).join('')}</ul>` : `<p class="small muted" style="margin:0">Ingen ${unit} endnu. Tilføj ${svc === 'competitors' ? 'det første domæne' : 'det første spørgsmål'} herunder.</p>`}
+    <form class="adm-add" id="admAdd-${svc}" data-svc="${svc}" novalidate><label class="f" for="admIn-${svc}">${svc === 'competitors' ? 'Nyt domæne' : 'Nyt spørgsmål'}</label><div class="obrow"><input class="in" id="admIn-${svc}" name="v" autocomplete="off" ${svc === 'competitors' ? 'inputmode="url" spellcheck="false"' : ''} placeholder="${esc(ph)}" value="${esc(L.draft)}" ${st || full ? 'disabled' : ''}>${st ? admBtn('Tilføj', '') : `<button class="btn ghost" type="submit" ${full ? 'disabled aria-describedby="admFull-' + svc + '"' : ''}>Tilføj</button>`}</div>${full && !st ? `<p class="why-off" id="admFull-${svc}">Grænsen er nået (${max}). Fjern et punkt for at tilføje et nyt.</p>` : ''}</form>
+    <div class="row">${admBtn(L.busy ? 'Gemmer …' : 'Gem listen', 'adm-list-save', { data: `data-svc="${svc}"`, disabled: L.busy || !L.dirty })}${L.dirty && !st ? '<span class="small muted">Ikke gemt endnu.</span>' : ''}</div>
+    <div aria-live="polite">${admMsg(L.msg)}</div></section>`;
+}
+
+/* ---------- Mål for samarbejdet (lib/goals.mjs): kort på #/admin/<kunde> og kundens side #/maal ---------- */
+// Server: GET/PUT api/admin/customers/<kunde>/goals, POST …/goals/link; kunden: POST api/goals/<kunde>/view|answers med
+// tokenet i kroppen (det står kun i adressens #-del). Vægte regnes af serveren. Statisk preview: S.goals_example (EKSEMPELDATA).
+// Forslag til AI-testspørgsmål lægges kun i listen på AI-kortet; Lasse gemmer selv. Intet gemmes, mens goals_save er slukket.
+const gl = { admin: {}, cust: { key: null, data: null, err: null, loading: false, draft: null, busy: false, msg: null, more: false } };
+const glA = (slug) => (gl.admin[slug] ||= { data: null, err: null, loading: false, at: 0, draft: null, busy: false, msg: null, more: false, linkBusy: false, linkMsg: null, sugMsg: null });
+const glDraft = (answers) => JSON.parse(JSON.stringify(answers || {}));
+const glState = (scope) => (scope === 'cust' ? gl.cust : routeSub ? glA(routeSub) : null);
+const glPct = (w) => `${Math.round((w || 0) * 100)} %`;
+
+async function admLoadGoals(slug, force = false) {
+  const G = glA(slug);
+  if (admStatic() || G.loading || (!force && (G.data || (G.err && Date.now() - G.at < 30000)))) return;
+  G.loading = true;
+  const r = await admFetchJson(`${admSlugUrl(slug)}/goals`);
+  if (r.ok && Array.isArray(r.j.questions)) { G.data = r.j; G.err = null; if (!G.draft || force) G.draft = glDraft(r.j.answers); } else { G.err = r.ok ? 'Serveren sendte et uventet svar.' : r.reason; G.at = Date.now(); }
+  G.loading = false;
+  if (currentPage === 'admin') rerender();
+}
+
+// Fælles formular. Hvert spørgsmål er et fieldset med flere valg, "Lidt af hvert", "Ved ikke" og fritekst.
+function glForm(view, st, scope, { saveBtn }) {
+  const sp = view.special || { all: { id: '_alt', label: 'Lidt af hvert' }, unknown: { id: '_vedikke', label: 'Ved ikke' } };
+  const qs = [...(view.questions || []), ...(st.more ? view.more || [] : [])];
+  const d = st.draft || {};
+  const box = (q, id, label) => { const on = (d[q.id]?.options || []).includes(id); return `<label class="gq-opt${id.startsWith('_') ? ' gq-sp' : ''}"><input type="checkbox" data-scope="${scope}" data-gq="${esc(q.id)}" value="${esc(id)}" ${on ? 'checked' : ''}> <span>${esc(label)}</span></label>`; };
+  const fs = qs.map((q, n) => {
+    const hid = `${scope}-gq-h-${n}`;
+    const opts = [...q.options.map((o) => box(q, o.id, o.label)), ...(q.all_option ? [box(q, sp.all.id, sp.all.label)] : []), box(q, sp.unknown.id, sp.unknown.label)].join('');
+    return `<fieldset class="gq"${q.help ? ` aria-describedby="${hid}"` : ''}><legend>${esc(q.text)}</legend>${q.help ? `<p class="small muted gq-help" id="${hid}">${esc(q.help)}</p>` : ''}<div class="gq-opts">${opts}</div>
+      <label class="f gq-text" for="${scope}-gq-t-${n}">Andet eller jeres egne ord <span class="hint">Valgfrit, højst ${q.text_max || 300} tegn.</span><input class="in" id="${scope}-gq-t-${n}" data-scope="${scope}" data-gq-text="${esc(q.id)}" maxlength="${q.text_max || 300}" autocomplete="off" value="${esc(d[q.id]?.text || '')}"></label></fieldset>`;
+  }).join('');
+  const moreN = (view.more || []).length;
+  const more = moreN ? `<button class="btn ghost sm" type="button" data-act="goal-more" data-scope="${scope}" aria-expanded="${st.more}">${st.more ? 'Vis færre spørgsmål' : `Vis ${moreN} spørgsmål mere`}</button>` : '';
+  return `<form class="gq-form" id="goalsForm-${scope}" data-scope="${scope}" novalidate><p class="small muted" style="margin:0">Alle spørgsmål er valgfrie. Sæt gerne flere krydser.</p>${fs}<div class="row">${more}${saveBtn}</div></form>`;
+}
+
+const glWeights = (ws) => (ws?.length ? `<ul class="gq-w" aria-label="Vægt pr. mål">${ws.map((w) => `<li><span class="gq-wl">${esc(w.label)}</span><span class="bar" aria-hidden="true"><i style="width:${Math.round(w.weight * 100)}%"></i></span><span class="mono small">${glPct(w.weight)}</span></li>`).join('')}</ul>` : '<p class="small muted" style="margin:0">Ingen mål valgt endnu. Uden mål rangeres opgaverne som hidtil.</p>');
+
+function admGoalsCard(c) {
+  const st = admStatic();
+  const G = glA(c.slug);
+  const h = '<h2 class="adm-h" id="adm-h-goals">Mål for samarbejdet</h2>';
+  const wrap = (body) => `<section class="card white adm-card adm-goals" aria-labelledby="adm-h-goals">${h}${body}</section>`;
+  let v;
+  if (st) {
+    v = S.goals_example && S.goals_example.slug === c.slug ? S.goals_example : null;
+    if (!v) return wrap('<p class="small" style="margin:0">EKSEMPELDATA: målene vises kun for Eksempel Auto i preview. På den lokale server stiller kortet spørgsmål ud fra kundens branche og hjemmeside.</p>');
+  } else {
+    admLoadGoals(c.slug);
+    if (G.err && !G.data) return wrap(`<div class="result bad" role="alert">${esc(G.err)}<br><span class="small">Næste skridt: genindlæs siden om lidt.</span></div>`);
+    if (!G.data) return wrap('<p class="small muted" role="status">Henter spørgsmål …</p>');
+    v = G.data;
+  }
+  if (!G.draft) G.draft = glDraft(v.answers);
+  const branch = (v.branches || []).filter((b) => b.id !== 'generic' || v.branches.length === 1).map((b) => b.label).join(', ');
+  const basis = v.evidence?.pages ? `ud fra branchen og ${nf.format(v.evidence.pages)} sider i seneste scanning` : 'ud fra branchen (ingen scanning endnu)';
+  const saved = v.revision ? `Gemt ${esc(dk(v.saved_at))} af ${v.saved_by === 'kunden' ? 'kunden' : 'dig'} · udgave ${nf.format(v.revision)}${v.history?.length ? ` · ${nf.format(v.history.length)} tidligere i historikken` : ''}` : 'Ikke gemt endnu.';
+  const excl = v.excluded?.length ? `<p class="small" style="margin:0"><b>Ikke mere af:</b> ${v.excluded.map((x) => esc(x.label)).join(', ')}. Systemet laver ikke indhold om det.</p>` : '';
+  const off = !st && v.save_enabled === false ? `<p class="note small" style="margin:0"><strong>Gemning er slået fra</strong> (goals_save). Tryk "Gem mål" for at se, hvordan vægtene bliver; intet gemmes.</p>` : '';
+  const L = admCust(c.slug).lists.ai_prompts;
+  const sug = (v.ai_prompt_suggestions || []);
+  const sugHtml = sug.length ? `<div><p class="small" style="margin:0 0 6px"><b>Forslag til AI-testspørgsmål ud fra målene</b> (gemmes ikke af sig selv):</p><ul class="adm-items">${sug.map((s, i) => `<li><span>${esc(s.text)} <span class="tag neutral">${esc(s.label)}</span></span>${st ? '' : `<button class="btn quiet sm" type="button" data-act="goal-sug" data-i="${i}" ${L?.items && !L.items.includes(s.text) ? '' : 'disabled'} aria-label="Læg i AI-testspørgsmål: ${esc(s.text)}">Læg i listen</button>`}</li>`).join('')}</ul><div aria-live="polite">${admMsg(G.sugMsg)}</div></div>` : '';
+  const link = st ? '' : `<div class="row">${admBtn(G.linkBusy ? 'Laver link …' : 'Lav link til kunden', 'goal-link', { cls: 'ghost sm', disabled: G.linkBusy })}<span class="small muted">Kunden kan selv svare. Virker kun på denne computer, indtil der er hosting.</span></div><div aria-live="polite">${admMsg(G.linkMsg)}</div>`;
+  const saveBtn = admBtn(G.busy ? 'Gemmer …' : 'Gem mål', '', { type: 'submit', disabled: G.busy });
+  return wrap(`<p class="small" style="margin:0">Spørgsmålene er valgt ${esc(basis)}${branch ? ` (${esc(branch)})` : ''}. Svarene vægter planlæggeren, rådgiveren og autopiloten.${st ? ` ${EKS}` : ''}</p>
+    ${glWeights(v.weights)}${excl}<p class="small muted" style="margin:0">${saved}</p>${off}
+    <details class="gq-d" ${v.revision ? '' : 'open'}><summary>Svar på spørgsmålene</summary>${glForm(v, G, 'admin', { saveBtn })}</details>
+    <div aria-live="polite">${admMsg(G.msg)}</div>${sugHtml}${link}`);
+}
+
+async function glSubmit(scope) {
+  const st = glState(scope);
+  if (!st || st.busy || MODE() !== 'server') return;
+  const answers = {};
+  for (const [q, a] of Object.entries(st.draft || {})) if (a?.options?.length || (a?.text || '').trim()) answers[q] = { options: a.options || [], ...(a.text?.trim() ? { text: a.text.trim() } : {}) };
+  st.busy = true; st.msg = null; rerender();
+  let r;
+  if (scope === 'cust') {
+    const { slug, token } = glParams();
+    try {
+      const res = await fetch(`api/goals/${encodeURIComponent(slug)}/answers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, answers, revision: st.data?.revision ?? 0 }) });
+      const j = await res.json().catch(() => ({}));
+      r = res.ok && j.ok !== false ? { ok: true, j } : { ok: false, reason: j.reason || j.error || `Serveren afviste svaret (${res.status}).` };
+    } catch { r = { ok: false, reason: 'Kunne ikke nå serveren.' }; }
+    st.busy = false;
+    st.msg = r.ok ? { ok: true, text: 'Tak. Jeres svar er gemt. I kan altid ændre dem via samme link.' } : { ok: false, text: r.reason };
+    if (r.ok && st.data) st.data.revision = r.j.revision;
+  } else {
+    const slug = routeSub;
+    r = await admFetchJson(`${admSlugUrl(slug)}/goals`, { method: 'PUT', body: { answers, revision: st.data?.revision ?? 0 } });
+    st.busy = false;
+    const pv = r.j?.preview?.weights;
+    if (r.ok) { st.msg = { ok: true, text: `Målene er gemt (udgave ${r.j.revision}).` }; await admLoadGoals(slug, true); }
+    else st.msg = pv ? { ok: true, info: true, text: `${r.reason} Sådan ville vægtene blive: ${pv.length ? pv.map((w) => `${w.label} ${glPct(w.weight)}`).join(', ') : 'ingen mål valgt'}.` } : { ok: false, text: r.reason };
+  }
+  rerender();
+  document.querySelector(`#goalsForm-${scope} [type="submit"]`)?.focus();
+}
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el.dataset?.gq) return;
+  const st = glState(el.dataset.scope);
+  if (!st) return;
+  st.draft ||= {};
+  const a = (st.draft[el.dataset.gq] ||= { options: [], text: '' });
+  let o = a.options.filter((x) => x !== el.value);
+  if (el.checked) {
+    // "Ved ikke" udelukker de andre valg og omvendt (rettes direkte i DOM, så fokus bliver, hvor det er).
+    const others = [...el.closest('fieldset').querySelectorAll('input[type="checkbox"]')].filter((x) => x !== el);
+    if (el.value === '_vedikke') { o = []; others.forEach((x) => { x.checked = false; }); }
+    else { o = o.filter((x) => x !== '_vedikke'); others.forEach((x) => { if (x.value === '_vedikke') x.checked = false; }); }
+    o.push(el.value);
+  }
+  a.options = o;
+});
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el.dataset?.gqText) return;
+  const st = glState(el.dataset.scope);
+  if (!st) return;
+  st.draft ||= {};
+  (st.draft[el.dataset.gqText] ||= { options: [], text: '' }).text = el.value;
+});
+document.addEventListener('submit', (e) => {
+  if (!e.target.classList?.contains('gq-form')) return;
+  e.preventDefault();
+  glSubmit(e.target.dataset.scope);
+});
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-act^="goal-"]');
+  if (!t || t.disabled) return;
+  const act = t.dataset.act;
+  if (act === 'goal-more') { const st = glState(t.dataset.scope); if (!st) return; st.more = !st.more; rerender(); document.querySelector(`[data-act="goal-more"][data-scope="${t.dataset.scope}"]`)?.focus(); return; }
+  if (admStatic() || !routeSub) return;
+  const slug = routeSub;
+  const G = glA(slug);
+  if (act === 'goal-sug') {
+    const s = G.data?.ai_prompt_suggestions?.[+t.dataset.i];
+    const L = admCust(slug).lists.ai_prompts;
+    if (!s || !L?.items) return;
+    const max = L.max ?? admLimit('ai_prompts');
+    if (L.items.length >= max) G.sugMsg = { ok: false, text: `Listen er fuld (højst ${max}). Fjern et spørgsmål først.` };
+    else { L.items = [...L.items, s.text]; L.dirty = true; G.sugMsg = { ok: true, text: 'Lagt i listen på kortet AI-testspørgsmål. Tryk "Gem listen" dér for at gemme.' }; }
+    rerender(); return;
+  }
+  if (act === 'goal-link') {
+    if (G.linkBusy) return;
+    G.linkBusy = true; G.linkMsg = null; rerender();
+    const r = await admFetchJson(`${admSlugUrl(slug)}/goals/link`, { method: 'POST' });
+    G.linkBusy = false;
+    if (r.ok && typeof r.j.link === 'string') {
+      const url = `${location.origin}${location.pathname}${r.j.link}`;
+      G.linkMsg = { ok: true, html: `<b>Link til kunden</b> (virker til ${esc(dk(r.j.expires_at))}, kun på denne computer): <span class="mono small" style="overflow-wrap:anywhere">${esc(url)}</span><br><span class="small">Send det selv. Et nyt link gør det gamle ugyldigt.</span>` };
+    } else G.linkMsg = { ok: false, text: r.reason || 'Linket kunne ikke laves.' };
+    rerender();
+  }
+});
+
+// Kundens side: #/maal?kunde=…&token=… (tokenet sendes kun i kroppen, aldrig i en adresse til serveren).
+function glParams() { const q = new URLSearchParams(location.hash.split('?')[1] || ''); return { slug: q.get('kunde') || '', token: q.get('token') || '' }; }
+async function glLoadCust(slug, token) {
+  const C = gl.cust;
+  C.loading = true;
+  try {
+    const r = await fetch(`api/goals/${encodeURIComponent(slug)}/view`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && Array.isArray(j.questions)) { C.data = j; C.draft = glDraft(j.answers); } else C.err = j.reason || j.error || `Kunne ikke hente spørgsmålene (${r.status}).`;
+  } catch { C.err = 'Kunne ikke nå serveren.'; }
+  C.loading = false;
+  if (currentPage === 'maal') rerender();
+}
+
+function pagemaal() {
+  const intro = head('Mål for samarbejdet', 'Hvad skal vi <mark>hjælpe jer med</mark>?', 'Sæt kryds ved det, der passer. Alle spørgsmål er valgfrie, og "Lidt af hvert" er et fint svar. I kan altid ændre svarene senere.');
+  const C = gl.cust;
+  let v; let ex = false;
+  if (MODE() !== 'server') { v = S.goals_example; ex = true; if (!v) return `${intro}<div class="card white"><p class="muted" style="margin:0">Ingen spørgsmål i denne visning.</p></div>`; }
+  else {
+    const { slug, token } = glParams();
+    if (!slug || !token) return `${intro}<div class="result bad" role="alert">Linket mangler kunde eller kode. Brug hele linket, I fik tilsendt.</div>`;
+    if (C.key !== `${slug}|${token}`) { Object.assign(C, { key: `${slug}|${token}`, data: null, err: null, draft: null, busy: false, msg: null, more: false }); glLoadCust(slug, token); }
+    if (C.err && !C.data) return `${intro}<div class="result bad" role="alert">${esc(C.err)}</div>`;
+    if (!C.data) return `${intro}<div class="card white" role="status"><p class="muted" style="margin:0">Henter spørgsmålene …</p></div>`;
+    v = C.data;
+  }
+  if (!C.draft) C.draft = glDraft(v.answers);
+  const saveBtn = ex ? `<button class="btn" type="button" disabled aria-describedby="gq-why">Send svar</button><span class="small muted" id="gq-why">EKSEMPELDATA: virker kun via kundens link på den lokale server.</span>`
+    : v.save_enabled === false ? `<button class="btn" type="button" disabled aria-describedby="gq-why">Send svar</button><span class="small muted" id="gq-why">Svar kan ikke gemmes endnu. Kontakt os, så tager vi dem sammen.</span>`
+    : `<button class="btn" type="submit" ${C.busy ? 'disabled' : ''}>${C.busy ? 'Sender …' : 'Send svar'}</button>`;
+  return `${intro}${ex ? '<div class="note eks"><b>EKSEMPELDATA.</b> Sådan ser kundens side ud. Opfundet kunde; intet sendes.</div>' : ''}
+  <section class="card white adm-goals" aria-label="Spørgsmål til ${esc(v.customer?.name || 'jer')}">${glForm(v, C, 'cust', { saveBtn })}<div aria-live="polite">${admMsg(C.msg)}</div></section>`;
+}
+
+function admDetail(slug) {
+  const st = admStatic();
+  const d = admData();
+  const back = '<a class="btn quiet sm" href="#/admin"><span aria-hidden="true">←</span> Alle kunder</a>';
+  if (!st && !d) {
+    const intro = head('Opsætning · kunder (admin)', 'Kunde', '', back);
+    if (adm.err) return `${intro}<div class="result bad" role="alert"><b>Kunden kunne ikke hentes.</b> ${esc(adm.err)}<br><span class="small">Næste skridt: tjek at den lokale server kører (npm start), og genindlæs siden.</span></div>`;
+    admLoad();
+    return `${intro}<div class="card white" role="status"><p class="muted" style="margin:0">Henter kunden …</p></div>`;
+  }
+  const c = (d?.customers || []).find((x) => x.slug === slug);
+  if (!c) return `${head('Opsætning · kunder (admin)', 'Kunden findes ikke', '', back)}<div class="result bad" role="alert">Der er ingen kunde med navnet "${esc(slug)}". <a href="#/admin">Gå tilbage til kundelisten</a> og vælg en kunde derfra.</div>`;
+  if (!st) { admLoadConsent('search'); admLoadConsent('gbp'); admLoadList(slug, 'ai_prompts'); admLoadList(slug, 'competitors'); }
+  const C = admCust(slug);
+  const right = `<div class="row">${back}${admBtn(C.refreshBusy ? 'Opdaterer …' : 'Opdatér', 'adm-refresh', { cls: 'ghost sm', disabled: C.refreshBusy })}</div>`;
+  const lede = [c.domain && `<span class="mono">${esc(c.domain)}</span>`, c.city && esc(c.city), c.branch && esc(c.branch)].filter(Boolean).join(' · ');
+  const ex = st ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(d?.note || 'Opfundet kunde til preview.')} <span id="adm-why">${esc(admWhy)}</span></div>` : '';
+  const cErr = admConsent.search.err || admConsent.gbp.err;
+  const consentErr = !st && cErr ? `<p class="note warn small">Kunne ikke spørge Google om adgangen: ${esc(cErr)} Tjek adgang virker måske ikke, før det er løst.</p>` : '';
+  const cards = ADM_SVC.map(([svc, label]) => (ADM_STEPS[svc] ? admGoogleCard(c, svc, label) : svc === 'wordpress' ? admWpCard(c) : admListCard(c, svc, label))).join('');
+  return `${head(`Kunder (admin) · ${c.city || 'kunde'}`, esc(c.name || c.domain) + (d.example ? ` ${EKS}` : ''), lede, right)}${ex}${consentErr}
+  <div aria-live="polite">${admMsg(C.refreshMsg)}</div>
+  <div class="grid g2 adm-cards">${admPlatformCard(c)}${cards}</div>
+  ${admGoalsCard(c)}
+  <p class="small"><a href="#/udvikling?kunde=${esc(encodeURIComponent(slug))}">Se kundens udvikling over tid →</a></p>`;
+}
+
+const admFocus = (sel) => document.querySelector(sel)?.focus();
+
+async function admClick(t) {
+  const act = t.dataset.act;
+  const slug = routeSub;
+  if (act === 'adm-consent-open') {
+    // Linket åbnes i en ny fane af browseren (intet preventDefault). Herefter er det brugt og skjules.
+    const K = admConsent[t.dataset.kind]; if (!K) return;
+    K.used = true; K.data = null;
+    setTimeout(() => { if (currentPage === 'admin') rerender(); }, 0);
+    return;
+  }
+  if (act === 'adm-chip') { if (t.getAttribute('aria-disabled') === 'true') return; adm.chip = adm.chip === t.dataset.key ? null : t.dataset.key; rerender(); admFocus(`[data-act="adm-chip"][data-key="${CSS.escape(t.dataset.key)}"]`); return; }
+  if (admStatic()) return;
+  if (act === 'adm-new') { adm.newOpen = !adm.newOpen; adm.newMsg = null; rerender(); admFocus(adm.newOpen ? '#admNewDomain' : '[data-act="adm-new"]'); return; }
+  if (act === 'adm-refresh-all') {
+    if (adm.allBusy) return;
+    admConsentReset();
+    adm.allBusy = true; adm.allMsg = null; rerender();
+    const r = await admFetchJson('api/admin/refresh-all', { method: 'POST' });
+    adm.allBusy = false;
+    // Serveren sender de tjekkede forbindelser med; med gem slukket er de vist, men ikke gemt, så listen hentes ikke igen.
+    if (r.ok && Array.isArray(r.j.customers) && adm.data) adm.data = { ...adm.data, customers: r.j.customers };
+    adm.allMsg = r.ok ? (r.j.reason ? { ok: true, info: true, text: `Alle kunder er tjekket. ${r.j.reason}` } : { ok: true, text: 'Alle kunder er tjekket igen.' }) : { ok: false, text: r.reason };
+    rerender(); return;
+  }
+  if (!slug) return;
+  const C = admCust(slug);
+  if (act === 'adm-refresh') {
+    if (C.refreshBusy) return;
+    admConsentReset(); // nyt samtykke-link ved "Opdatér"
+    C.refreshBusy = true; C.refreshMsg = null; rerender();
+    const r = await admFetchJson(`${admSlugUrl(slug)}/refresh`, { method: 'POST' });
+    C.refreshBusy = false;
+    if (r.ok && r.j.customer?.slug === slug && adm.data) adm.data = { ...adm.data, customers: adm.data.customers.map((x) => (x.slug === slug ? r.j.customer : x)) };
+    C.refreshMsg = r.ok ? (r.j.reason ? { ok: true, info: true, text: `Forbindelserne er tjekket. ${r.j.reason}` } : { ok: true, text: 'Forbindelserne er tjekket igen.' }) : { ok: false, text: r.reason };
+    rerender(); return;
+  }
+  const svc = t.dataset.svc;
+  if (act === 'adm-copy') {
+    C.copy[svc] = null;
+    const r = await admFetchJson(`${admSlugUrl(slug)}/message/${encodeURIComponent(svc)}`);
+    if (!r.ok || typeof r.j.text !== 'string') C.copy[svc] = { err: r.ok ? 'Serveren sendte ingen tekst.' : r.reason };
+    else {
+      try { await navigator.clipboard.writeText(r.j.text); C.copy[svc] = { ok: true }; setTimeout(() => { if (C.copy[svc]?.ok) { C.copy[svc] = null; if (currentPage === 'admin') rerender(); } }, 4000); }
+      catch { C.copy[svc] = { text: r.j.text }; }
+    }
+    rerender(); admFocus(`[data-act="adm-copy"][data-svc="${svc}"]`); return;
+  }
+  if (act === 'adm-props') {
+    const d = admData(); const c = d?.customers?.find((x) => x.slug === slug);
+    C.props[svc] = { loading: true }; C.msg[svc] = null; rerender();
+    const r = await admFetchJson(`api/admin/google/properties?service=${encodeURIComponent(svc)}&domain=${encodeURIComponent(c?.domain || '')}`);
+    C.props[svc] = r.ok ? { items: Array.isArray(r.j.items) ? r.j.items : [], reason: r.j.reason || '' } : { err: r.reason };
+    rerender(); admFocus(`input[name="adm-prop-${svc}"]:checked`) ; if (!document.querySelector(`input[name="adm-prop-${svc}"]:checked`)) admFocus(`[data-act="adm-props"][data-svc="${svc}"]`);
+    return;
+  }
+  if (act === 'adm-use') {
+    const P = C.props[svc]; if (!P?.items || P.busy) return;
+    const el = document.querySelector(`input[name="adm-prop-${svc}"]:checked`);
+    if (!el) { C.msg[svc] = { ok: false, text: 'Vælg først en ejendom på listen.' }; rerender(); return; }
+    const item = P.items[+el.dataset.i];
+    P.sel = item.id; P.busy = true; C.msg[svc] = null; rerender();
+    const r = await admFetchJson(`${admSlugUrl(slug)}/connections/${encodeURIComponent(svc)}`, { method: 'POST', body: { property_id: item.id, label: item.label || String(item.id) } });
+    P.busy = false;
+    C.msg[svc] = r.ok ? { ok: true, text: `Gemt: ${item.label || item.id}.` } : { ok: false, text: r.reason };
+    if (r.ok) await admLoad(true);
+    rerender(); admFocus(`[data-act="adm-use"][data-svc="${svc}"]`); return;
+  }
+  if (act === 'adm-list-del') {
+    const L = C.lists[svc]; if (!L?.items) return;
+    L.items = L.items.filter((_, i) => i !== +t.dataset.i); L.dirty = true; L.msg = null;
+    rerender(); admFocus(`#admIn-${svc}`); return;
+  }
+  if (act === 'adm-list-save') {
+    const L = C.lists[svc]; if (!L?.items || L.busy) return;
+    const { kind, field } = ADM_LIST[svc];
+    L.busy = true; L.msg = null; rerender();
+    const r = await admFetchJson(`${admSlugUrl(slug)}/${kind}`, { method: 'PUT', body: { [field]: L.items } });
+    L.busy = false;
+    if (r.ok) { L.dirty = false; if (Array.isArray(r.j?.[field])) L.items = admParseList(r.j, svc); L.msg = { ok: true, text: 'Listen er gemt.' }; await admLoad(true); }
+    else L.msg = { ok: false, text: r.reason };
+    rerender(); admFocus(`[data-act="adm-list-save"][data-svc="${svc}"]`);
+  }
+}
+
+function admAdd(form) {
+  const svc = form.dataset.svc; const slug = routeSub;
+  const L = admCust(slug).lists[svc]; if (!L?.items) return;
+  const max = L.max ?? admLimit(svc);
+  let v = String(new FormData(form).get('v') || '').trim().replace(/\s+/g, ' ');
+  if (svc === 'competitors') v = v.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, '');
+  if (!v) L.msg = { ok: false, text: svc === 'competitors' ? 'Skriv et domæne, fx konkurrent.dk.' : 'Skriv et spørgsmål først.' };
+  else if (svc === 'competitors' && !/^[a-z0-9æøå-]+(\.[a-z0-9æøå-]+)+$/.test(v)) L.msg = { ok: false, text: `"${v}" ligner ikke et domæne. Skriv fx konkurrent.dk.` };
+  else if (L.items.length >= max) L.msg = { ok: false, text: `Grænsen er ${max}. Fjern et punkt først.` };
+  else if (L.items.some((x) => x.toLowerCase() === v.toLowerCase())) L.msg = { ok: false, text: 'Den står allerede på listen.' };
+  else { L.items = [...L.items, v]; L.draft = ''; L.dirty = true; L.msg = null; }
+  rerender(); admFocus(`#admIn-${svc}`);
+}
+
+async function admNewSubmit(form) {
+  if (admStatic() || adm.newBusy) return;
+  const fd = new FormData(form);
+  const body = { domain: String(fd.get('domain') || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), name: String(fd.get('name') || '').trim(), city: String(fd.get('city') || '').trim(), branch: String(fd.get('branch') || '').trim() };
+  Object.assign(adm.newDraft, body);
+  if (!body.domain || !body.name) { adm.newMsg = { ok: false, text: 'Udfyld mindst domæne og navn.' }; rerender(); admFocus(body.domain ? '#admNewName' : '#admNewDomain'); return; }
+  adm.newBusy = true; adm.newMsg = null; rerender();
+  const r = await admFetchJson('api/admin/customers', { method: 'POST', body });
+  adm.newBusy = false;
+  if (r.ok && r.j.slug) {
+    adm.newOpen = false; adm.newDraft = { domain: '', name: '', city: '', branch: '' };
+    await admLoad(true);
+    location.hash = `#/admin/${encodeURIComponent(r.j.slug)}`;
+    return;
+  }
+  adm.newMsg = { ok: false, text: r.ok ? 'Serveren svarede uden kundens navn i adressen. Genindlæs listen.' : r.reason };
+  rerender(); admFocus('#admNewDomain');
+}
+
+async function admWpSubmit(form) {
+  const slug = form.dataset.slug;
+  if (admStatic() || !slug) return;
+  const C = admCust(slug);
+  if (C.wpBusy) return;
+  const fd = new FormData(form);
+  const pw = form.querySelector('[name="app_password"]');
+  let body = { username: String(fd.get('username') || '').trim(), app_password: String(fd.get('app_password') || '') };
+  const site = String(fd.get('site_url') || '').trim();
+  if (site) body.site_url = site;
+  pw.value = ''; // ryd feltet med det samme; adgangskoden lever kun i dette ene kald
+  C.wpUser = body.username; C.wpSite = site;
+  if (!body.username || !body.app_password) { body = null; C.wpMsg = { ok: false, text: 'Udfyld brugernavn og application password.' }; rerender(); admFocus('#admWpUser'); return; }
+  C.wpBusy = true; C.wpMsg = null; rerender();
+  const r = await admFetchJson(`${admSlugUrl(slug)}/wordpress/check`, { method: 'POST', body });
+  body = null;
+  C.wpBusy = false;
+  const yn = (v) => (v == null ? 'ukendt' : v ? 'ja' : 'nej');
+  if (r.ok) {
+    const j = r.j;
+    C.wpMsg = { ok: true, html: `<b>Forbindelsen virker.</b><br>Rolle: ${esc(j.role || 'ukendt')} · WordPress ${esc(j.wp_version || 'ukendt')} · Yoast: ${yn(j.yoast)}<br>Må redigere indlæg: ${yn(j.can_edit_posts)} · Må uploade billeder: ${yn(j.can_upload)}${j.reason ? `<br><span class="small">${esc(j.reason)}</span>` : ''}${j.saved === false ? `<br><span class="small">Resultatet er ikke gemt${j.save_error ? `: ${esc(j.save_error)}` : '.'}</span>` : ''}` };
+    await admLoad(true);
+  } else C.wpMsg = { ok: false, html: `<b>Forbindelsen virker ikke.</b><br>${esc(r.reason)}<br><span class="small">Næste skridt: tjek brugernavnet, lav et nyt application password, og prøv igen.</span>` };
+  rerender(); admFocus('#admWpPw');
+}
+
+const PAGES = { admin: pageadmin, maal: pagemaal, undtagelser: pageundtagelser, godkend: pagegodkend,raadgiver: pageraadgiver, social: pagesocial, overblik: pageOverblik, planlaegger: pageplanlaegger, artikler: pageartikler, billeder: pagebilleder, trafik: pagetrafik, soegeord: pagesoegeord, 'ai-synlighed': pageaisynlighed, 'site-health': pagesitehealth, backlinks: pagebacklinks, forbindelser: pageforbindelser, abonnement: pageabonnement, indstillinger: pageindstillinger, 'kom-i-gang': pagekomigang, 'ny-kunde': pagenykunde, udvikling: pageudvikling };
+const TITLES = { admin: 'Kunder (admin)', maal: 'Mål for samarbejdet', undtagelser:'Undtagelser', godkend: 'Til godkendelse', raadgiver: 'Vækst-rådgiver', social: 'Social & lokal', overblik: 'Overblik', planlaegger: 'Planlægger', artikler: 'Artikler', billeder: 'Billeder & brand', trafik: 'Trafik', soegeord: 'Søgeord', 'ai-synlighed': 'AI-synlighed', 'site-health': 'Site health', backlinks: 'Backlinks', forbindelser: 'Forbindelser', abonnement: 'Abonnement & forbrug', indstillinger: 'Indstillinger', 'kom-i-gang': 'Kom i gang', 'ny-kunde': 'Ny kunde', udvikling: 'Udvikling' };
+
+let currentPage = null; let currentSub = '';
+
+// #/side/underside?x=y → { p, sub, q }. Kun #/admin/<kunde> bruger en underside i dag.
+function parseHash() {
+  const [path, q] = (location.hash.replace(/^#\/?/, '') || 'overblik').split('?');
+  const [p, ...rest] = path.split('/');
+  let sub = rest.join('/');
+  try { sub = decodeURIComponent(sub); } catch { /* ugyldig kodning: brug teksten som den er */ }
+  return { p, sub, q };
+}
 
 function route({ focus = true } = {}) {
-  const [p] = (location.hash.replace(/^#\/?/, '') || 'overblik').split('?');
+  const { p, sub } = parseHash();
   const page = PAGES[p] ? p : 'overblik';
-  const changed = currentPage !== null && page !== currentPage;
+  const changed = currentPage !== null && (page !== currentPage || (page === 'admin' ? sub : '') !== currentSub);
   const first = currentPage === null;
   // Sideskift: den gamle side toner ud (View Transitions), den nye glider ind trinvis.
   if (changed && document.startViewTransition && !reduceMotion()) {
@@ -1647,8 +2409,9 @@ function route({ focus = true } = {}) {
 }
 
 function renderPage({ focus, animate }) {
-  const [p, q] = (location.hash.replace(/^#\/?/, '') || 'overblik').split('?');
+  const { p, sub, q } = parseHash();
   const page = PAGES[p] ? p : 'overblik';
+  routeSub = page === 'admin' ? sub : '';
   const params = new URLSearchParams(q || '');
   if (page === 'forbindelser' && params.get('c')) connOpen = params.get('c');
   const prevTab = document.querySelector('.tabs [aria-selected="true"]');
@@ -1661,7 +2424,7 @@ function renderPage({ focus, animate }) {
   if (page === 'billeder') drawGraphic();
   if (animate) stagger(main);
   else if (page === currentPage) { slideTab(prevTabRect); popCard(prevCard); }
-  currentPage = page;
+  currentPage = page; currentSub = routeSub;
   if (focus) { window.scrollTo(0, 0); main.focus({ preventScroll: true }); }
   if (document.getElementById('side').classList.contains('open')) setDrawer(false);
 }
@@ -1695,7 +2458,10 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   const act = t.dataset.act;
+  if (act.startsWith('adm-')) { if (!t.disabled) admClick(t); return; }
+  if (act === 'gk-export' && !t.disabled) { gkExport(); return; }
   if (act === 'gk-decide' && !t.disabled) { gkDecide(t.dataset.v === 'approve' ? 'approve' : 'reject'); return; }
+  if ((act === 'gk-unlink' || act === 'gk-relink') && !t.disabled) { gkToggleLink(t.dataset.id, act === 'gk-unlink'); return; }
   if (act === 'plan-view') { planView = t.dataset.v; rerender(); }
   if (act === 'hist-tab') { histTab = t.dataset.v; rerender(); document.querySelector(`[data-act="hist-tab"][data-v="${histTab}"]`)?.focus(); return; }
   if ((act === 'pipe-dry' || act === 'pipe-save') && !t.disabled) { pipeRun(act === 'pipe-save'); return; }
@@ -1744,6 +2510,9 @@ document.addEventListener('submit', async (e) => {
     obStart();
     return;
   }
+  if (e.target.id === 'admNewForm') { e.preventDefault(); admNewSubmit(e.target); return; }
+  if (e.target.id === 'admWpForm') { e.preventDefault(); admWpSubmit(e.target); return; }
+  if (e.target.classList.contains('adm-add')) { e.preventDefault(); if (!admStatic()) admAdd(e.target); return; }
   if (e.target.id !== 'wpForm') return;
   e.preventDefault();
   if (MODE() !== 'server') return;
@@ -1761,6 +2530,7 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.name?.startsWith('adm-prop-') && routeSub) { const P = admCust(routeSub).props[e.target.name.slice(9)]; const it = P?.items?.[+e.target.dataset.i]; if (it) P.sel = it.id; return; }
   if (e.target.id === 'custPick') { location.hash = `#/udvikling?kunde=${encodeURIComponent(e.target.value)}`; return; }
   if (e.target.id === 'planSort') { planSort = e.target.value; rerender(); document.getElementById('planSort')?.focus(); }
   if (e.target.id === 'gfxTpl') { gfxTemplate = e.target.value; gfxData = JSON.parse(JSON.stringify(GFX_DEFAULT[gfxTemplate])); rerender(); document.getElementById('gfxTpl')?.focus(); }
@@ -1768,6 +2538,11 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
   const el = e.target;
+  // Kladder (aldrig adgangskoder) overlever, når siden tegnes igen.
+  if (el.form?.id === 'admNewForm' && el.name in adm.newDraft) adm.newDraft[el.name] = el.value;
+  if (el.form?.classList.contains('adm-add') && routeSub) { const L = admCust(routeSub).lists[el.form.dataset.svc]; if (L) L.draft = el.value; }
+  if (el.form?.id === 'admWpForm' && routeSub && el.name === 'username') admCust(routeSub).wpUser = el.value;
+  if (el.form?.id === 'admWpForm' && routeSub && el.name === 'site_url') admCust(routeSub).wpSite = el.value;
   if (el.dataset.gfx) { gfxData[el.dataset.gfx] = el.value; drawGraphic(); }
   if (el.dataset.gfxRow) { const r = gfxData.rows[+el.dataset.gfxRow]; r[el.dataset.k] = el.dataset.k === 'value' ? Math.max(0, +el.value || 0) : el.value; if (el.dataset.k === 'value') r.display = `${r.value} min`; drawGraphic(); }
   if (el.id === 'gfxColor') drawGraphic();
