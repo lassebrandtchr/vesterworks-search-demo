@@ -906,9 +906,6 @@ function obResultHtml() {
   const seoF = (r.findings || []).filter((f) => f.area === 'seo').slice(0, 6);
   const geoF = (r.findings || []).filter((f) => f.area === 'geo').slice(0, 6);
   const bg = ob.bg;
-  const save = r.can_save
-    ? `<button class="btn" type="button" id="obSave" data-act="obSave" ${ob.saved ? 'disabled' : ''}>${ob.saved ? 'Gemt som udgangspunkt' : 'Gem som udgangspunkt'}</button>`
-    : disabledBtn('Gem som udgangspunkt', 'Slukket: kræver dit ja til at tænde onboarding_save_baseline i config/features.json (docs/12).', 'obSave');
   return `<h2 class="sec">Det her har vi forstået${tag}</h2>
   <p class="lede" style="margin-top:-4px">Læst af et script, ingen AI. ${r.complete ? `Alle ${nf.format(r.crawled)} sider er læst.` : `Vi har læst <b id="obCrawled">${nf.format(bg?.crawled ?? r.crawled)}</b> af <b id="obPlanned">${nf.format(bg?.planned ?? r.planned)}</b> sider. <span id="obBgNote">${obBgNote(bg, r)}</span>`} Intet er gemt.</p>
   <div class="obscore reveal">
@@ -927,8 +924,9 @@ function obResultHtml() {
   </div>
   <h2 class="sec">Det kunne vi ikke finde selv</h2>
   <ol class="obq reveal">${(r.questions || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
-  <div class="row reveal" style="margin-top:18px;gap:12px;align-items:flex-start">${save}${disabledBtn('Passer ikke, ret', 'Retning kommer i næste del (docs/11, trin 3).', 'obFix')}</div>
-  <p class="small muted reveal" id="obSaveMsg" role="status" style="margin-top:8px">${esc(ob.saveMsg || '')}</p>`;
+  <h2 class="sec">Udgangspunkt og løbende opfølgning</h2>
+  <div id="pipeBox" class="reveal">${pipeHtml()}</div>
+  <div class="row reveal" style="margin-top:18px;gap:12px;align-items:flex-start">${disabledBtn('Passer ikke, ret', 'Retning kommer i næste del (docs/11, trin 3).', 'obFix')}</div>`;
 }
 
 function pagenykunde() {
@@ -949,7 +947,7 @@ function obReset() {
   ob.timers.forEach(clearTimeout); ob.timers = [];
   clearInterval(ob.bgTimer); ob.bgTimer = null;
   obQueue = []; obBusy = false; obLast = 0; obPrevHold = 0;
-  ob.steps = {}; ob.summary = null; ob.error = ''; ob.pct = 0; ob.shown = 0; ob.scene = 'idle'; ob.shot = null; ob.bg = null; ob.saved = false; ob.saveMsg = '';
+  ob.steps = {}; ob.summary = null; ob.error = ''; ob.pct = 0; ob.shown = 0; ob.scene = 'idle'; ob.shot = null; ob.bg = null; ob.pipe = null; ob.pipeBusy = false; ob.pipeMsg = ''; ob.pipeSaved = false;
 }
 
 function obFinish({ summary, error }) {
@@ -1002,18 +1000,94 @@ function obBgNote(bg, r) {
   return `Læsningen i baggrunden fejlede${bg.error ? ` (${esc(bg.error)})` : ''}. Tallene gælder de læste sider.`;
 }
 
-async function obSave() {
-  if (!ob.summary?.run_id) return;
-  const btn = document.getElementById('obSave');
-  if (btn) btn.disabled = true;
+/* ---------- Kunde-pipeline: udgangspunkt og løbende opfølgning ---------- */
+// Serveren tager domænet fra sin egen læsning (run-id), aldrig fra browseren. Gem kræver begge flag.
+const PIPE_FLAGS = ['customer_pipeline', 'onboarding_save_baseline'];
+const STEP_DA = { ok: ['ok', 'OK'], skipped: ['neutral', 'Sprunget over'], failed: ['high', 'Fejlede'] };
+const STEP_LABEL = { normalize: 'Adresse', customer: 'Kunde', scan: 'Læsning af sitet', baseline: 'Udgangspunkt', geo_ready: 'AI-parathed', geo_prompts: 'Testspørgsmål til AI', geo_answers: 'AI-svar', schedule: 'Løbende måling' };
+const obDone = () => Boolean(ob.summary && (ob.bg ? ob.bg.state === 'færdig' : ob.summary.complete));
+const scoreVal = (v) => (typeof v === 'number' ? v : typeof v?.score === 'number' ? v.score : null);
+// Andel nævnt i AI-svar (lib/customer_pipeline.mjs: andel 0-1) vises som procent. null betyder ikke målt og vises aldrig som 0.
+const pctTxt = (v) => (typeof v === 'number' ? `${num(v * 100)} %` : 'Ikke målt endnu');
+const txt = (x) => (typeof x === 'string' ? x : x?.text || x?.prompt || x?.title || x?.label || x?.what || x?.id || '');
+
+function pipeWhy() {
+  if (MODE() !== 'server') return 'Kræver den lokale server (npm start). Den statiske preview gemmer og beregner intet.';
+  if (!ob.summary?.run_id) return 'Læsningen har intet run-id. Læs siden igen.';
+  if (!obDone()) return ob.bg && ob.bg.state !== 'kører' ? `Læsningen endte som "${ob.bg.state}". Læs siden igen.` : 'Venter, til hele sitet er læst færdigt.';
+  return '';
+}
+
+function pipeHtml() {
+  const why = pipeWhy();
+  const off = PIPE_FLAGS.filter((k) => S.features?.[k] !== true);
+  const saveWhy = why || (off.length ? `Slukket: kræver dit ja til at tænde ${off.join(' og ')} i config/features.json. Intet gemmes, før du har sagt ja.` : '');
+  const saveBtn = ob.pipeSaved
+    ? '<button class="btn" type="button" disabled>Gemt som udgangspunkt</button>'
+    : saveWhy ? disabledBtn('Gem som udgangspunkt og følg løbende', saveWhy, 'pipeSave')
+      : `<button class="btn" type="button" id="pipeSave" data-act="pipe-save" ${ob.pipeBusy ? 'disabled' : ''}>Gem som udgangspunkt og følg løbende</button>`;
+  const dryBtn = why ? disabledBtn('Vis udgangspunkt uden at gemme', why, 'pipeDry')
+    : `<button class="btn ghost" type="button" id="pipeDry" data-act="pipe-dry" ${ob.pipeBusy ? 'disabled' : ''}>Vis udgangspunkt uden at gemme</button>`;
+  return `<p class="small muted" style="margin-top:-4px">Udgangspunktet er SEO-sundhed, AI-parathed og AI-svar målt nu. Gemmes det, følger vi kunden løbende under <a href="#/udvikling">Udvikling</a>. Domænet tages fra læsningen, ikke fra feltet.</p>
+  <div class="row pipe-btns">${saveBtn}${dryBtn}</div>
+  <p class="small muted" id="pipeMsg" role="status" aria-live="polite" style="margin-top:8px">${ob.pipeBusy ? 'Beregner …' : esc(ob.pipeMsg || '')}</p>
+  ${ob.pipe ? pipeResultHtml(ob.pipe) : ''}`;
+}
+
+function pipeResultHtml(r) {
+  const b = r.baseline || {};
+  const geo = r.geo || {};
+  const ar = geo.ai_readiness || {};
+  const aa = geo.ai_answers || {};
+  const measured = aa.status === 'målt' && typeof aa.mention_rate === 'number';
+  const checks = Array.isArray(ar.checks) ? ar.checks : [];
+  // Delkontrol fra scan-motoren: { rule, weight, passed, credit (0-1), count, of }.
+  // Titlerne er fejlbeskrivelser (fx "AI-crawlere er blokeret"), så mærkaterne siger, om fejlen findes, ikke "OK".
+  const checkTag = (c) => (c.passed === true ? ['ok', 'Ingen fejl'] : typeof c.credit === 'number' && c.credit > 0 ? ['medium', 'Delvis fejl'] : c.passed === false ? ['high', 'Fejl'] : ['neutral', 'Ukendt']);
+  const sev = b.findings_by_severity || {};
+  const ring = (k, v, why) => `<div class="card white obs-score"><span class="ring-s" style="--p:${Number(v) || 0}"><b>${v ?? '–'}</b></span><span><b>${esc(k)}</b> <span class="small muted">/ 100</span><br><span class="small muted">${esc(why)}</span></span></div>`;
+  const errs = (r.errors || []).map((e) => `<li>${esc(e?.message || e?.error || e)}</li>`).join('');
+  return `<div class="pipe-res">
+  <p class="k" style="margin:14px 0 8px">${r.mode === 'saved' ? '<span class="tag ok">Gemt</span>' : '<span class="tag medium">Ikke gemt (kun vist)</span>'} <span class="mono small">${esc(r.domain || '')}</span>${b.scanned_at ? ` <span class="small muted">· læst ${esc(dk(b.scanned_at))}</span>` : ''}</p>
+  ${errs ? `<div class="result bad" role="alert"><ul class="pipe-errs">${errs}</ul></div>` : ''}
+  <div class="obscore">${ring('SEO-sundhed', scoreVal(b.seo_health), 'Teknik og indhold for Google. Ikke en placering.')}${ring('AI-parathed', scoreVal(b.ai_readiness ?? ar.score), 'Hvor let AI kan læse og forstå sitet. Ikke om AI nævner jer.')}</div>
+  <div class="grid g2">
+    <div class="card white"><p class="k">AI-parathed: tjek for fejl</p>${checks.length ? `<ul class="pipe-checks">${checks.map((c) => { const [cls, w] = checkTag(c); const part = c.passed !== true && typeof c.count === 'number' && typeof c.of === 'number' && c.of > 1 ? `${nf.format(c.count)} af ${nf.format(c.of)} sider rammes` : ''; return `<li><span class="tag ${cls}">${w}</span><span>${esc(c.title || (c.rule ? ruleName(c.rule) : c.id) || '')}${typeof c.credit === 'number' && c.credit > 0 && c.passed !== true ? ` <span class="mono small muted">${esc(num(c.credit * 100))} %</span>` : ''}${part ? `<br><span class="small muted">${esc(part)}</span>` : ''}</span></li>`; }).join('')}</ul>` : '<p class="small muted">Ingen delkontroller i svaret.</p>'}</div>
+    <div class="card white"><p class="k">AI-svar</p>${measured ? `<p class="pipe-big">${esc(pctTxt(aa.mention_rate))}</p><p class="small muted">af testspørgsmålene nævner kunden.</p>` : `<p class="pipe-big muted">Ikke målt endnu</p>${aa.reason ? `<p class="small muted">${esc(aa.reason)}</p>` : ''}`}
+      ${(aa.prompts || []).length ? `<p class="k" style="margin-top:12px">Testspørgsmål (${(aa.prompts || []).length})</p><ol class="pipe-prompts">${aa.prompts.map((p) => `<li>${esc(txt(p))}</li>`).join('')}</ol>` : ''}</div>
+  </div>
+  <div class="grid g2">
+    <div class="card white"><p class="k">Trin</p><ol class="pipe-steps">${(r.steps || []).map((s) => { const [cls, w] = STEP_DA[s.status] || ['neutral', s.status]; return `<li><span class="tag ${cls}">${esc(w)}</span><span><b>${esc(s.label || STEP_LABEL[s.id] || s.id)}</b>${s.reason ? `<br><span class="small muted">${esc(s.reason)}</span>` : ''}</span></li>`; }).join('') || '<li class="muted">Ingen trin.</li>'}</ol></div>
+    <div class="card white"><p class="k">Fund og sider</p><dl class="kvl"><div class="kvr"><dt>Sider læst</dt><dd class="mono">${esc(b.pages ?? '–')}</dd></div><div class="kvr"><dt>Fund (høj / middel / lav)</dt><dd class="mono">${esc(sev['høj'] ?? '–')} / ${esc(sev.middel ?? '–')} / ${esc(sev.lav ?? '–')}</dd></div><div class="kvr"><dt>Hastighed</dt><dd>${b.pagespeed ? esc(typeof b.pagespeed === 'object' ? (b.pagespeed.tested != null ? `målt på ${b.pagespeed.tested} sider${b.pagespeed.ok != null ? `, ${b.pagespeed.ok} bestået` : ''}` : 'målt') : b.pagespeed) : `Ikke målt endnu${b.pagespeed_note ? `<br><span class="small muted">${esc(String(b.pagespeed_note).replace(/^Ikke målt endnu:\s*/i, ''))}</span>` : ''}`}</dd></div></dl></div>
+  </div></div>`;
+}
+
+async function pipeRun(save) {
+  if (ob.pipeBusy || pipeWhy()) return;
+  ob.pipeBusy = true; ob.pipeMsg = '';
+  const box = () => document.getElementById('pipeBox');
+  if (box()) box().innerHTML = pipeHtml();
+  let slug = null;
   try {
-    const r = await fetch('api/onboarding/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ run_id: ob.summary.run_id }) });
-    const j = await r.json();
-    ob.saved = r.ok && j.ok;
-    ob.saveMsg = r.ok ? `Gemt og kontrolleret: ${j.file}` : j.error || 'Kunne ikke gemme.';
-  } catch { ob.saveMsg = 'Kunne ikke nå serveren.'; }
-  const m = document.getElementById('obSaveMsg'); if (m) m.textContent = ob.saveMsg;
-  if (btn) { btn.disabled = ob.saved; btn.textContent = ob.saved ? 'Gemt som udgangspunkt' : 'Gem som udgangspunkt'; }
+    const r = await fetch('api/customers/pipeline', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ run_id: ob.summary.run_id, save }) });
+    const j = await r.json().catch(() => ({}));
+    if (j && (j.baseline || j.steps)) ob.pipe = j;
+    if (r.ok && j.ok) {
+      ob.pipeSaved = j.mode === 'saved';
+      const wrote = Boolean(j.saved?.customer || j.saved?.snapshot || j.saved?.prompts);
+      // Beskeden bygger på, hvad der faktisk blev skrevet, ikke kun på tilstanden.
+      ob.pipeMsg = !ob.pipeSaved ? 'Vist uden at gemme. Intet er skrevet.' : wrote ? 'Gemt og kontrolleret. Åbner Udvikling …' : 'Kunden fandtes allerede; intet skrevet igen. Åbner Udvikling …';
+      if (ob.pipeSaved) slug = j.slug;
+    } else ob.pipeMsg = j.error || (j.errors || []).map((e) => e?.message).filter(Boolean).join(' ') || `Kunne ikke (${r.status}).`;
+  } catch { ob.pipeMsg = 'Kunne ikke nå serveren.'; }
+  ob.pipeBusy = false;
+  if (slug) {
+    try { const c = await (await fetch('api/customers')).json(); if (Array.isArray(c.customers)) S.customers = c.customers; } catch { /* listen hentes igen ved næste indlæsning */ }
+    delete custCache[slug]; delete custErr[slug];
+    location.hash = `#/udvikling?kunde=${encodeURIComponent(slug)}`;
+    return;
+  }
+  if (currentPage === 'ny-kunde' && box()) box().innerHTML = pipeHtml();
 }
 
 // Tempo: hver hændelse STÅR på skærmen mindst sin "hold"-tid, før den næste vises, så kunden når at se animationen.
@@ -1120,14 +1194,105 @@ function trendSvg(trend, key, target) {
   return `<svg class="udv-trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="${key.toUpperCase()}-score over tid: ${pts.map((p) => `${dk(p.taken_at)} ${p[key]}`).join(', ')}">${target != null ? `<line x1="${pad}" x2="${w - pad}" y1="${y(target)}" y2="${y(target)}" class="tgt"/><text x="${w - pad}" y="${y(target) - 6}" text-anchor="end" class="tgt-t">Mål ${target}</text>` : ''}<path d="${d}" class="ln"/>${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[key])}" r="4"/>`).join('')}</svg>`;
 }
 
+/* ---------- Udvikling pr. kunde (kunde-pipelinen) ---------- */
+// Server: kunder fra /api/customers, udvikling hentes pr. kunde. Statisk preview: kun EKSEMPELDATA bagt ind.
+const custCache = {}; const custErr = {}; const custLoading = new Set();
+const DEMO_SLUG = '_demo';
+
+async function loadCustProgress(slug) {
+  if (custLoading.has(slug) || custCache[slug] || custErr[slug]) return;
+  custLoading.add(slug);
+  try {
+    const r = await fetch(`api/customers/${encodeURIComponent(slug)}/progress`);
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) custCache[slug] = j; else custErr[slug] = j.error || `Kunne ikke hente udviklingen (${r.status}).`;
+  } catch { custErr[slug] = 'Kunne ikke nå serveren.'; }
+  custLoading.delete(slug);
+  if (currentPage === 'udvikling') rerender();
+}
+
+// Linjediagram 0-100 uden biblioteker. Tilgængelig tekst med alle punkter; mål som stiplet linje.
+function lineSvg(snaps, key, target, label, fmt = (v) => String(v)) {
+  const pts = snaps.filter((p) => typeof p[key] === 'number').map((p) => ({ at: p.taken_at, v: key === 'ai_mention_rate' ? Math.round(p[key] * 1000) / 10 : p[key] }));
+  if (pts.length < 2) return `<p class="small muted udv-one">${pts.length ? 'Kurven vises, når der er mindst to målinger.' : ''}</p>`;
+  const w = 560, h = 150, pad = 22;
+  const x = (i) => pad + (i / (pts.length - 1)) * (w - pad * 2);
+  const y = (v) => h - pad - (Math.max(0, Math.min(100, v)) / 100) * (h - pad * 2);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+  const desc = `${label} over tid: ${pts.map((p) => `${dk(p.at)} ${fmt(p.v)}`).join(', ')}${target != null ? `. Mål ${target}` : ''}.`;
+  return `<svg class="udv-trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(desc)}"><title>${esc(desc)}</title>${target != null ? `<line x1="${pad}" x2="${w - pad}" y1="${y(target)}" y2="${y(target)}" class="tgt"/><text x="${w - pad}" y="${y(target) - 6}" text-anchor="end" class="tgt-t">Mål ${esc(target)}</text>` : ''}<path d="${d}" class="ln"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"/>`).join('')}<text x="${pad}" y="${h - 4}" class="tgt-t">${esc(dk(pts[0].at))}</text><text x="${w - pad}" y="${h - 4}" text-anchor="end" class="tgt-t">${esc(dk(pts.at(-1).at))}</text></svg>`;
+}
+
+function custMetric(label, key, target, base, last, snaps, fmt = (v) => String(v)) {
+  // Andel nævnt i AI-svar gemmes som 0-1; vises i procent (og forskellen i procentpoint).
+  const sc = (v) => (key === 'ai_mention_rate' && typeof v === 'number' ? Math.round(v * 1000) / 10 : v);
+  const b = sc(scoreVal(base?.[key])); const n = sc(scoreVal(last?.[key]));
+  const dv = b != null && n != null ? Math.round((n - b) * 10) / 10 : null;
+  const delta = dv == null ? '' : `<span class="udv-d ${dv > 0 ? 'up' : dv < 0 ? 'down' : ''}">${dv > 0 ? '+' : ''}${esc(num(dv, Number.isInteger(dv) ? 0 : 1))}</span>`;
+  return `<div class="card white udv-score"><p class="k">${esc(label)}</p><div class="udv-row"><div><span class="udv-lbl">Start</span><b>${b == null ? '–' : esc(fmt(b))}</b><span class="udv-date">${esc(dk(base?.taken_at))}</span></div><span class="udv-arrow" aria-hidden="true">→</span><div><span class="udv-lbl">Nu</span><b>${n == null ? '–' : esc(fmt(n))}</b>${delta}<span class="udv-date">${esc(dk(last?.taken_at))}</span></div><span class="udv-arrow" aria-hidden="true">→</span><div><span class="udv-lbl">Mål</span><b>${target == null ? '–' : esc(target)}</b><span class="udv-date">pejlemærke</span></div></div>${lineSvg(snaps, key, target, label, fmt)}</div>`;
+}
+
+function custView(c, p, picker) {
+  const ex = Boolean(p.example || c?.example);
+  const t = p.targets || {};
+  const snaps = Array.isArray(p.snapshots) ? p.snapshots : [];
+  const base = p.baseline || snaps[0] || null;
+  const last = p.latest || snaps.at(-1) || null;
+  const rateMeasured = snaps.some((s) => typeof s.ai_mention_rate === 'number');
+  const label = (f) => (typeof f === 'string' ? ruleName(f) : f?.title || (f?.rule ? ruleName(f.rule) : txt(f)));
+  const flist = (arr, cls, empty) => (arr?.length ? `<ul class="udv-rules">${arr.map((f) => `<li><span class="tag ${cls}">${esc(label(f))}${typeof f === 'object' && f?.count > 1 ? ` · ${esc(nf.format(f.count))}` : ''}</span></li>`).join('')}</ul>` : `<p class="small muted">${empty}</p>`);
+  const missing = Array.isArray(p.missing) ? p.missing : [];
+  const name = c?.name || p.customer?.name || p.slug;
+  const domain = c?.domain || p.customer?.domain || '';
+  if (!snaps.length && !base) {
+    return `${picker}${ex ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(p.note || '')}</div>` : ''}<div class="card white udv-empty"><div><h2 class="sec" style="margin-top:0">${esc(name)}: ingen målinger gemt endnu</h2><p class="muted">Kunden er oprettet, men der er intet udgangspunkt at sammenligne med. Læs sitet under <a href="#/ny-kunde">Ny kunde</a> og gem det som udgangspunkt.</p></div></div>${missingHtml(missing)}`;
+  }
+  return `${picker}
+  ${ex ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(p.note || 'Opfundne tal til preview.')}</div>` : ''}
+  <p class="k udv-cust">${esc(name)}${ex ? ` ${EKS}` : ''} <span class="mono small">${esc(domain)}</span> <span class="small muted">· ${snaps.length} ${snaps.length === 1 ? 'måling' : 'målinger'}</span></p>
+  <div class="grid g2">${custMetric('SEO-sundhed', 'seo_health', t.seo_health, base, last, snaps)}${custMetric('AI-parathed', 'ai_readiness', t.ai_readiness, base, last, snaps)}</div>
+  ${rateMeasured ? `<div class="grid g2">${custMetric('Nævnt i AI-svar', 'ai_mention_rate', t.ai_mention_rate ?? null, base, last, snaps, (v) => `${num(v, Number.isInteger(v) ? 0 : 1)} %`)}</div>` : `<div class="card white udv-miss-one"><p class="k">Nævnt i AI-svar</p><p class="pipe-big muted" style="margin:0">Ikke målt endnu</p><p class="small muted" style="margin:6px 0 0">Vises først, når AI-svar faktisk er målt. Et tal, der ikke er målt, vises aldrig som 0.</p></div>`}
+  <p class="small muted">SEO-sundhed og AI-parathed er VesterWorks' egne tal, ikke en officiel score fra Google. Målene er pejlemærker, ikke garantier.${base?.findings_total != null && last?.findings_total != null ? ` Fund i alt: ${esc(base.findings_total)} ved start, ${esc(last.findings_total)} nu.` : ''}</p>
+  <div class="grid g2">
+    <div class="card white"><p class="k">Rettet siden start (${(p.fixed || []).length})</p>${flist(p.fixed, 'ok', 'Intet rettet endnu.')}</div>
+    <div class="card white"><p class="k">Nye fund (${(p.new || []).length})</p>${flist(p.new, 'high', 'Ingen nye fund.')}</div>
+  </div>
+  ${missingHtml(missing)}`;
+}
+
+function missingHtml(missing) {
+  if (!missing.length) return '';
+  return `<h2 class="sec">Ikke målt endnu</h2><div class="card white"><ul class="udv-miss">${missing.map((m) => `<li><b>${esc(m?.what || txt(m))}</b>${m?.how ? `<br><span class="small muted">Sådan tændes det: ${esc(m.how)}</span>` : ''}</li>`).join('')}</ul></div>`;
+}
+
 function pageudvikling() {
+  const list = Array.isArray(S.customers) ? S.customers.filter((c) => c && c.slug) : [];
+  // Demo-kunden har samme id som en rigtig pipeline-kunde (storgaard): vis den så kun én gang.
+  const hasDemo = MODE() === 'server' && (S.progress?.snapshots || 0) > 0 && !list.some((c) => c.slug === (S.progress?.slug || S.customer?.id));
+  if (!list.length) return pageudviklingDemo();
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const opts = [...list.map((c) => ({ slug: c.slug, label: `${c.name || c.slug}${c.domain ? ` (${c.domain})` : ''}` })), ...(hasDemo ? [{ slug: DEMO_SLUG, label: `${S.customer?.name || 'Demo-kunde'} (gemte snapshots)` }] : [])];
+  let slug = q.get('kunde');
+  if (!opts.some((o) => o.slug === slug)) slug = opts[0].slug;
+  const picker = opts.length > 1 ? `<div class="cust-pick"><label class="f" for="custPick">Kunde</label><select class="in" id="custPick">${opts.map((o) => `<option value="${esc(o.slug)}" ${o.slug === slug ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>` : '';
+  if (slug === DEMO_SLUG) return pageudviklingDemo(picker);
+  const intro = head('Målinger · udvikling', 'Hvor startede vi, og hvor er vi <mark>på vej hen</mark>', 'Start → nu → mål for hver kunde. Kun gemte målinger; det, der ikke er målt, står som "ikke målt endnu".');
+  const c = list.find((x) => x.slug === slug);
+  const p = S.customer_progress?.[slug] || custCache[slug];
+  if (p) return `${intro}${custView(c, p, picker)}`;
+  if (custErr[slug]) return `${intro}${picker}<div class="result bad" role="alert">${esc(custErr[slug])}</div>`;
+  if (MODE() === 'server') loadCustProgress(slug);
+  return `${intro}${picker}<div class="card white" role="status"><p class="muted" style="margin:0">Henter udviklingen for ${esc(c?.name || slug)} …</p></div>`;
+}
+
+function pageudviklingDemo(picker = '') {
   const p = S.progress || { snapshots: 0, actions: [], trend: [] };
   const t = p.targets || {};
-  const intro = head('Målinger · udvikling', 'Hvor startede vi, og hvor er vi <mark>på vej hen</mark>', 'Udgangspunktet er den første gemte læsning af sitet. Hver ny læsning sammenlignes med den, og alle tiltag logges med, hvem der foreslog og godkendte dem.');
+  const intro = head('Målinger · udvikling', 'Hvor startede vi, og hvor er vi <mark>på vej hen</mark>', 'Udgangspunktet er den første gemte læsning af sitet. Hver ny læsning sammenlignes med den, og alle tiltag logges med, hvem der foreslog og godkendte dem.') + picker;
   if (p.load_error) return `${intro}<div class="card white"><p style="color:var(--warn);margin:0"><b>En snapshot-fil kunne ikke læses:</b> ${esc(p.load_error)}. Intet er ændret; ret eller flyt filen i data/customers/${esc(p.slug)}/snapshots.</p></div>`;
   if (!p.snapshots) {
     return `${intro}
-    <div class="card white udv-empty"><span class="udv-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M5 15l4.5-4.5 3.5 3L19 7"/><path d="M15 7h4v4"/></svg></span><div><h2 class="sec" style="margin-top:0">Intet udgangspunkt gemt endnu</h2><p class="muted">Kør en læsning under <a href="#/ny-kunde">Ny kunde</a> og tryk <b>Gem som udgangspunkt</b>. Gem-funktionen er slukket, indtil du har sagt ja (<span class="mono">onboarding_save_baseline</span> i <span class="mono">config/features.json</span>). Derefter kan sitet læses igen med <span class="mono">npm run scan -- ${esc(p.slug || 'kunde')} --save</span>.</p><p class="small muted">Siden viser aldrig eksempeltal: kun rigtige, gemte målinger.</p></div></div>
+    <div class="card white udv-empty"><span class="udv-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M5 15l4.5-4.5 3.5 3L19 7"/><path d="M15 7h4v4"/></svg></span><div><h2 class="sec" style="margin-top:0">Intet udgangspunkt gemt endnu</h2><p class="muted">Kør en læsning under <a href="#/ny-kunde">Ny kunde</a> og tryk <b>Gem som udgangspunkt og følg løbende</b>. Gem-funktionen er slukket, indtil du har sagt ja (<span class="mono">customer_pipeline</span> og <span class="mono">onboarding_save_baseline</span> i <span class="mono">config/features.json</span>). <b>Vis udgangspunkt uden at gemme</b> virker altid på den lokale server. Derefter kan sitet læses igen med <span class="mono">npm run scan -- ${esc(p.slug || 'kunde')} --save</span>.</p><p class="small muted">Siden viser aldrig eksempeltal: kun rigtige, gemte målinger.</p></div></div>
     <h2 class="sec">Tiltag</h2><div class="card white"><p class="muted" style="margin:0">Ingen tiltag logget endnu. Systemet udfører intet af sig selv ud over små, godkendte rettelser (T2), og alt logges her.</p></div>`;
   }
   const c = p.compare;
@@ -1218,7 +1383,7 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   const act = t.dataset.act;
   if (act === 'plan-view') { planView = t.dataset.v; rerender(); }
-  if (t.id === 'obSave' && !t.disabled) { obSave(); return; }
+  if ((act === 'pipe-dry' || act === 'pipe-save') && !t.disabled) { pipeRun(act === 'pipe-save'); return; }
   if (act === 'plan-del') { removedPlan.add(t.dataset.id); rerender(); }
   if (act === 'plan-undo') { removedPlan.clear(); rerender(); }
   if (act === 'plan-change') openDialog('Skift emne', '<p>Her foreslår systemet et andet emne fra samme søgeordsklynge, sorteret efter forretningsværdi.</p><p class="small muted">I preview er der ingen søgeordskilde forbundet, så der er ingen forslag. Intet er ændret.</p>');
@@ -1281,6 +1446,7 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'custPick') { location.hash = `#/udvikling?kunde=${encodeURIComponent(e.target.value)}`; return; }
   if (e.target.id === 'planSort') { planSort = e.target.value; rerender(); document.getElementById('planSort')?.focus(); }
   if (e.target.id === 'gfxTpl') { gfxTemplate = e.target.value; gfxData = JSON.parse(JSON.stringify(GFX_DEFAULT[gfxTemplate])); rerender(); document.getElementById('gfxTpl')?.focus(); }
 });
