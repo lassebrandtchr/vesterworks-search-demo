@@ -153,6 +153,8 @@ function pageOverblik() {
     <div class="card white"><p class="k">Forbindelser ${prov('set', 'Status læst fra serveren')}</p><div class="big">0<small> af ${conn.length} forbundet</small></div><p class="small muted" style="margin-top:8px">Uden forbindelser er trafiktal eksempeldata.</p></div>
   </div>
 
+  ${sinceStartRow()}
+
   ${S.advisor ? `<h2 class="sec">Vækst-rådgiveren foreslår ${S.advisor.example ? EKS : prov('udledt', 'Regnet af lib/advisor.mjs')}</h2>${advisorBlock(3)}<p class="small"><a href="#/raadgiver">Se alle forslag og spørg rådgiveren →</a></p>` : ''}
 
   <h2 class="sec">Næste handlinger</h2>
@@ -1232,7 +1234,7 @@ function custMetric(label, key, target, base, last, snaps, fmt = (v) => String(v
   return `<div class="card white udv-score"><p class="k">${esc(label)}</p><div class="udv-row"><div><span class="udv-lbl">Start</span><b>${b == null ? '–' : esc(fmt(b))}</b><span class="udv-date">${esc(dk(base?.taken_at))}</span></div><span class="udv-arrow" aria-hidden="true">→</span><div><span class="udv-lbl">Nu</span><b>${n == null ? '–' : esc(fmt(n))}</b>${delta}<span class="udv-date">${esc(dk(last?.taken_at))}</span></div><span class="udv-arrow" aria-hidden="true">→</span><div><span class="udv-lbl">Mål</span><b>${target == null ? '–' : esc(target)}</b><span class="udv-date">pejlemærke</span></div></div>${lineSvg(snaps, key, target, label, fmt)}</div>`;
 }
 
-function custView(c, p, picker) {
+function custView(c, p, picker, hist = '') {
   const ex = Boolean(p.example || c?.example);
   const t = p.targets || {};
   const snaps = Array.isArray(p.snapshots) ? p.snapshots : [];
@@ -1245,10 +1247,12 @@ function custView(c, p, picker) {
   const name = c?.name || p.customer?.name || p.slug;
   const domain = c?.domain || p.customer?.domain || '';
   if (!snaps.length && !base) {
-    return `${picker}${ex ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(p.note || '')}</div>` : ''}<div class="card white udv-empty"><div><h2 class="sec" style="margin-top:0">${esc(name)}: ingen målinger gemt endnu</h2><p class="muted">Kunden er oprettet, men der er intet udgangspunkt at sammenligne med. Læs sitet under <a href="#/ny-kunde">Ny kunde</a> og gem det som udgangspunkt.</p></div></div>${missingHtml(missing)}`;
+    return `${picker}${ex ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(p.note || '')}</div>` : ''}${hist}<div class="card white udv-empty"><div><h2 class="sec" style="margin-top:0">${esc(name)}: ingen målinger gemt endnu</h2><p class="muted">Kunden er oprettet, men der er intet udgangspunkt at sammenligne med. Læs sitet under <a href="#/ny-kunde">Ny kunde</a> og gem det som udgangspunkt.</p></div></div>${missingHtml(missing)}`;
   }
   return `${picker}
   ${ex ? `<div class="note eks"><b>EKSEMPELDATA.</b> ${esc(p.note || 'Opfundne tal til preview.')}</div>` : ''}
+  ${hist}
+  <h2 class="sec">Målinger af sitet</h2>
   <p class="k udv-cust">${esc(name)}${ex ? ` ${EKS}` : ''} <span class="mono small">${esc(domain)}</span> <span class="small muted">· ${snaps.length} ${snaps.length === 1 ? 'måling' : 'målinger'}</span></p>
   <div class="grid g2">${custMetric('SEO-sundhed', 'seo_health', t.seo_health, base, last, snaps)}${custMetric('AI-parathed', 'ai_readiness', t.ai_readiness, base, last, snaps)}</div>
   ${rateMeasured ? `<div class="grid g2">${custMetric('Nævnt i AI-svar', 'ai_mention_rate', t.ai_mention_rate ?? null, base, last, snaps, (v) => `${num(v, Number.isInteger(v) ? 0 : 1)} %`)}</div>` : `<div class="card white udv-miss-one"><p class="k">Nævnt i AI-svar</p><p class="pipe-big muted" style="margin:0">Ikke målt endnu</p><p class="small muted" style="margin:6px 0 0">Vises først, når AI-svar faktisk er målt. Et tal, der ikke er målt, vises aldrig som 0.</p></div>`}
@@ -1265,6 +1269,214 @@ function missingHtml(missing) {
   return `<h2 class="sec">Ikke målt endnu</h2><div class="card white"><ul class="udv-miss">${missing.map((m) => `<li><b>${esc(m?.what || txt(m))}</b>${m?.how ? `<br><span class="small muted">Sådan tændes det: ${esc(m.how)}</span>` : ''}</li>`).join('')}</ul></div>`;
 }
 
+/* ---------- Historik siden start (lib/history.mjs) ---------- */
+// Server: hentes pr. kunde fra /api/customers/:slug/history. Statisk preview: kun S.history_example (EKSEMPELDATA).
+const histCache = {}; const histErr = {}; const histErrAt = {}; const histLoading = new Set();
+let histTab = 'gsc';
+const HIST_TABS = [['gsc', 'Klik (Search Console)'], ['labs', 'Trafik, estimat (DataForSEO)'], ['scores', 'SEO- og AI-score']];
+const HIST_FOOT = 'Tallene viser udviklingen siden I startede. Sæson, Googles opdateringer og andre tiltag påvirker også resultatet.';
+const safeHref = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
+
+async function loadHistory(slug) {
+  if (histLoading.has(slug) || histCache[slug]) return;
+  if (histErr[slug] && Date.now() - (histErrAt[slug] || 0) < 30000) return;
+  histLoading.add(slug);
+  try {
+    const r = await fetch(`api/customers/${encodeURIComponent(slug)}/history`);
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { histCache[slug] = j; delete histErr[slug]; } else { histErr[slug] = j.error || `Kunne ikke hente historikken (${r.status}).`; histErrAt[slug] = Date.now(); }
+  } catch { histErr[slug] = 'Kunne ikke nå serveren.'; histErrAt[slug] = Date.now(); }
+  histLoading.delete(slug);
+  if (currentPage === 'udvikling' || currentPage === 'overblik') rerender();
+}
+
+// Statisk preview viser kun eksemplet (og kun for eksempelkunden). Serveren viser aldrig eksemplet som rigtige tal.
+function historyFor(slug, c) {
+  if (MODE() !== 'server') return (c?.example || !c) && S.history_example ? S.history_example : null;
+  if (histCache[slug]) return histCache[slug];
+  if (!histErr[slug]) loadHistory(slug);
+  return null;
+}
+
+// Datoer: "2026-09" (måned), "2026-09-15" eller ISO-tid.
+const hDate = (s) => { if (!s) return null; const t = /^\d{4}-\d{2}$/.test(s) ? Date.parse(`${s}-15T12:00:00Z`) : Date.parse(s.length === 10 ? `${s}T12:00:00Z` : s); return Number.isNaN(t) ? null : t; };
+const MONTHS_DA = ['jan.', 'feb.', 'mar.', 'apr.', 'maj', 'jun.', 'jul.', 'aug.', 'sep.', 'okt.', 'nov.', 'dec.'];
+const monthDa = (t, year = true) => { const d = new Date(t); return `${MONTHS_DA[d.getUTCMonth()]}${year ? ` ${d.getUTCFullYear()}` : ''}`; };
+const periodDa = (p) => { const t = hDate(p); if (t == null) return String(p ?? ''); return /^\d{4}-\d{2}$/.test(p) ? monthDa(t) : dk(p); };
+
+const nfmt = (v) => (typeof v === 'number' ? num(v, Number.isInteger(v) ? 0 : 1) : '–');
+// Enheder fra lib/history.mjs: '%' = før/nu er antal, ændringen i procent; 'point' = point (AI nævner jer: procentpoint); 'antal' = antal.
+// Hvert id kan vise tallene lidt forskelligt (fx "Rettede fund": antal rettet er det store tal).
+function kpiView(k) {
+  const sign = (v) => `${v > 0 ? '+' : ''}${nfmt(v)}`;
+  const pct = k.id === 'ai_mention_rate';
+  const val = (v) => (typeof v !== 'number' ? '–' : pct ? `${nfmt(v)} %` : nfmt(v));
+  const deltaTxt = typeof k.delta !== 'number' ? '' : k.unit === '%' ? `${sign(k.delta)} %` : pct ? `${sign(k.delta)} procentpoint` : k.unit === 'point' ? `${sign(k.delta)} point` : sign(k.delta);
+  if (k.id === 'findings_fixed') return { big: typeof k.delta === 'number' ? nfmt(k.delta) : '–', delta: '', fromTo: `${val(k.before)} → ${val(k.now)} fund i alt` };
+  return { big: val(k.now), delta: deltaTxt, fromTo: `${val(k.before)} → ${val(k.now)}` };
+}
+const KPI_STATE = { up: ['up', 'Bedre'], down: ['down', 'Dårligere'], flat: ['flat', 'Uændret'], too_early: ['na', 'For tidligt at sige'], not_measured: ['na', 'Ikke målt endnu'] };
+
+// Farven følger status fra scriptet, aldrig fortegnet (lavere placering er bedre). Ikke målt vises aldrig som 0.
+function kpiCard(k, { compact = false } = {}) {
+  const [cls, word] = KPI_STATE[k.status] || KPI_STATE.not_measured;
+  const measured = k.status !== 'not_measured';
+  const v = kpiView(k);
+  const showDelta = measured && k.status !== 'too_early' && v.delta;
+  const big = measured && (typeof k.now === 'number' || (k.id === 'findings_fixed' && typeof k.delta === 'number')) ? esc(v.big) : `<span class="hk-none">${k.status === 'too_early' ? 'For tidligt at sige' : 'Ikke målt endnu'}</span>`;
+  const delta = showDelta ? `<span class="hk-d">${esc(v.delta)}</span>` : '';
+  // Står status allerede som det store tekst (ikke målt / for tidligt uden tal), gentages den ikke.
+  const badge = big.startsWith('<span class="hk-none">') ? '' : `<span class="hk-st">${esc(word)}</span>`;
+  const period = k.period?.from || k.period?.to ? `${esc(dk(k.period.from))} – ${esc(dk(k.period.to))}` : '';
+  const hasFromTo = measured && (typeof k.before === 'number' || typeof k.now === 'number');
+  if (compact) return `<div class="hk hk-${cls} compact"><p class="k">${esc(k.label)}</p><div class="hk-big">${big}</div><p class="hk-meta">${delta}${badge}</p></div>`;
+  return `<div class="hk hk-${cls}"><p class="k">${esc(k.label)}</p><div class="hk-big">${big}</div><p class="hk-meta">${delta}${badge}</p>
+    ${hasFromTo ? `<p class="hk-small"><span class="sr">Før og nu: </span><span class="mono">${esc(v.fromTo)}</span></p>` : ''}
+    ${period ? `<p class="hk-small">${period}</p>` : ''}
+    ${k.source ? `<p class="hk-small">Kilde: ${esc(k.source)}</p>` : ''}
+    ${k.note ? `<p class="hk-small">${esc(k.note)}</p>` : ''}</div>`;
+}
+
+// Pæne tal til y-aksen: 0 og 3-5 runde trin.
+function niceTicks(max, n = 4) {
+  if (!(max > 0)) return [0, 1];
+  const raw = max / n; const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || 10 * mag;
+  const out = []; for (let v = 0; v <= max + step * 0.001; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  if (out.at(-1) < max) out.push(out.at(-1) + step);
+  return out;
+}
+
+// Serien for den valgte visning: { ok, reason, lines:[{name, cls, pts:[{t, v, period}]}], unit, source, estimate }
+function histSeries(h, tab) {
+  const s = h?.series || {};
+  if (tab === 'scores') {
+    const pts = Array.isArray(s.scores?.points) ? s.scores.points : [];
+    const line = (key, name, cls, f = (v) => v) => ({ name, cls, pts: pts.filter((p) => typeof p[key] === 'number').map((p) => ({ t: hDate(p.at), v: f(p[key]), period: p.at })).filter((p) => p.t != null) });
+    const lines = [line('seo_health', 'SEO-sundhed', 'l1'), line('ai_readiness', 'AI-parathed', 'l2'), line('ai_mention_rate', 'Nævnt i AI-svar (%)', 'l3', (v) => Math.round(v * 1000) / 10)].filter((l) => l.pts.length);
+    return { ok: lines.some((l) => l.pts.length), reason: 'Ingen gemte målinger af SEO-sundhed eller AI-parathed endnu.', lines, max: 100, source: 'VesterWorks\' egne målinger' };
+  }
+  const src = s[tab] || {};
+  const ok = src.status !== 'ikke hentet';
+  const key = tab === 'gsc' ? 'clicks' : 'etv';
+  const months = Array.isArray(src.months) ? src.months : [];
+  const weeks = Array.isArray(src.weeks) ? src.weeks : [];
+  // Delvise perioder (complete=false) og huller tegnes ikke: de ville ligne fald. Under 2 hele måneder: hele uger.
+  const whole = (r) => r.complete !== false && !r.gap;
+  let rows = months.filter(whole);
+  if (tab === 'gsc' && rows.length < 2) rows = weeks.filter(whole);
+  const pts = rows.filter((r) => typeof r[key] === 'number').map((r) => ({ t: hDate(r.from || r.period), v: r[key], period: r.period })).filter((p) => p.t != null);
+  const name = tab === 'gsc' ? 'Klik' : 'Trafik, estimat';
+  return { ok: Boolean(ok) && pts.length > 0, fetched: ok && src.status === 'hentet', reason: (ok && !pts.length ? 'Kilden er hentet, men der er endnu ikke to hele perioder at tegne.' : null) || src.reason || (tab === 'gsc' ? 'Search Console er ikke hentet for kunden.' : 'DataForSEO-estimatet er ikke hentet for kunden.'), lines: [{ name, cls: 'l1', pts }], source: src.source || (tab === 'gsc' ? 'Search Console' : 'DataForSEO (estimat)'), estimate: tab === 'labs', available_from: src.available_from || null };
+}
+
+function historyChart(h, tab) {
+  const ser = histSeries(h, tab);
+  if (!ser.ok) return `<div class="hc-none" role="status"><p class="k">${ser.fetched ? 'Ingen data endnu' : 'Ikke hentet'}</p><p class="muted" style="margin:0">${esc(ser.reason)}</p>${ser.available_from ? `<p class="small muted" style="margin:6px 0 0">Data findes fra ${esc(dk(ser.available_from))}.</p>` : ''}</div>`;
+  const main = document.getElementById('main');
+  const W = Math.round(Math.max(300, Math.min(960, (main?.clientWidth || 800) - 72)));
+  const narrow = W < 520;
+  const H = narrow ? 230 : 280;
+  const padL = narrow ? 40 : 52, padR = 14, padT = 30, padB = 40;
+  const all = ser.lines.flatMap((l) => l.pts);
+  const startT = hDate(h.start);
+  const acts = (Array.isArray(h.actions) ? h.actions : []).map((a) => ({ ...a, t: hDate(a.at) })).filter((a) => a.t != null);
+  const times = [...all.map((p) => p.t), ...(startT != null ? [startT] : [])];
+  let t0 = Math.min(...times), t1 = Math.max(...times);
+  if (t1 - t0 < 864e5 * 20) { t0 -= 864e5 * 15; t1 += 864e5 * 15; }
+  const ticks = niceTicks(ser.max ?? Math.max(...all.map((p) => p.v)), narrow ? 3 : 4);
+  const yMax = ser.max ?? ticks.at(-1);
+  const x = (t) => padL + ((t - t0) / (t1 - t0)) * (W - padL - padR);
+  const y = (v) => H - padB - (Math.max(0, v) / yMax) * (H - padT - padB);
+  // x-akse: én etiket pr. måned (tyndes ud, så de ikke overlapper)
+  const mStart = new Date(t0); const months = [];
+  for (let d = Date.UTC(mStart.getUTCFullYear(), mStart.getUTCMonth(), 1); d <= t1; d = Date.UTC(new Date(d).getUTCFullYear(), new Date(d).getUTCMonth() + 1, 1)) if (d >= t0 - 864e5 * 16) months.push(d);
+  const every = Math.max(1, Math.ceil(months.length / Math.floor((W - padL - padR) / (narrow ? 58 : 72))));
+  const xAxis = months.filter((_, i) => i % every === 0).map((d) => `<text x="${x(Math.max(d, t0)).toFixed(1)}" y="${H - padB + 18}" text-anchor="middle" class="hc-ax">${esc(monthDa(d, months.length > 12 || new Date(d).getUTCMonth() === 0 || d === months[0]))}</text>`).join('');
+  const yAxis = ticks.filter((v) => v <= yMax).map((v) => `<line x1="${padL}" x2="${W - padR}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="hc-grid"/><text x="${padL - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="hc-ax">${esc(num(v, Number.isInteger(v) ? 0 : 1))}</text>`).join('');
+  const paths = ser.lines.map((l) => {
+    const pts = [...l.pts].sort((a, b) => a.t - b.t);
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+    return `<path d="${d}" class="hc-line ${l.cls}"/>${pts.length < 40 ? pts.map((p) => `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" class="hc-pt ${l.cls}"/>`).join('') : ''}`;
+  }).join('');
+  const startMark = startT != null ? `<line x1="${x(startT).toFixed(1)}" x2="${x(startT).toFixed(1)}" y1="${padT - 12}" y2="${H - padB}" class="hc-start"/><text x="${Math.min(x(startT) + 6, W - padR - 4).toFixed(1)}" y="${padT - 16}" text-anchor="${x(startT) > W - 170 ? 'end' : 'start'}" class="hc-start-t">Start med VesterWorks</text>` : '';
+  // Fald: rød prik på kurven med tilgængelig titel (ændring, sammenligning, årsag).
+  const plotted = { gsc: 'clicks', labs: 'etv' }[tab];
+  const drops = (Array.isArray(h.drops) ? h.drops : []).filter((dp) => dp.source === tab && dp.metric === plotted);
+  const dropMarks = drops.map((dp) => {
+    const line = ser.lines[0];
+    const hit = line.pts.find((p) => p.period === dp.period) || null;
+    const t = hit?.t ?? hDate(dp.period);
+    if (t == null || t < t0 || t > t1) return '';
+    const v = hit?.v ?? (typeof dp.value === 'number' ? dp.value : null);
+    if (v == null) return '';
+    const label = dropText(dp);
+    return `<g class="hc-drop" tabindex="0" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><circle cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="6.5"/></g>`;
+  }).join('');
+  const actMarks = acts.filter((a) => a.t >= t0 && a.t <= t1).map((a) => `<g class="hc-act" tabindex="0" role="img" aria-label="${esc(`Tiltag ${dk(a.at)}: ${a.title || ''}`)}"><title>${esc(`Tiltag ${dk(a.at)}: ${a.title || ''}`)}</title><path d="M${x(a.t).toFixed(1)} ${H - padB - 1} l-5 -8 h10 z"/></g>`).join('');
+  const legend = ser.lines.length > 1 ? `<div class="hc-legend" aria-hidden="true">${ser.lines.map((l) => `<span><i class="${l.cls}"></i>${esc(l.name)}</span>`).join('')}</div>` : '';
+  const caption = `${HIST_TABS.find(([id]) => id === tab)?.[1] || ''} siden start. Kilde: ${ser.source}${ser.estimate ? ' (estimat, ikke målte besøg)' : ''}.`;
+  const table = `<div class="sr"><table><caption>${esc(caption)}</caption><thead><tr><th scope="col">Periode</th>${ser.lines.map((l) => `<th scope="col">${esc(l.name)}</th>`).join('')}</tr></thead><tbody>${[...new Set(all.map((p) => p.period))].map((per) => `<tr><th scope="row">${esc(periodDa(per))}</th>${ser.lines.map((l) => { const p = l.pts.find((q) => q.period === per); return `<td>${p ? esc(num(p.v, Number.isInteger(p.v) ? 0 : 1)) : '–'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `${legend}<svg class="hc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(caption)} Tallene står i tabellen herunder."><title>${esc(caption)}</title>${yAxis}<line x1="${padL}" x2="${W - padR}" y1="${H - padB}" y2="${H - padB}" class="hc-base"/>${xAxis}${startMark}<g class="hc-lines">${paths}</g>${actMarks}${dropMarks}</svg>${ser.estimate ? '<p class="small muted" style="margin:6px 0 0">DataForSEO-trafik er et estimat ud fra placeringer og søgevolumen, ikke målte besøg.</p>' : ''}${table}`;
+}
+
+const METRIC_DA = { clicks: 'Klik', impressions: 'Visninger', position: 'Gns. placering', etv: 'Trafik, estimat', keywords: 'Søgeord', top10: 'Søgninger i top 10' };
+const HSRC_DA = { gsc: 'Search Console', labs: 'DataForSEO (estimat)' };
+const dropChange = (dp) => (typeof dp.change_pct === 'number' ? `${dp.change_pct > 0 ? '+' : ''}${nfmt(dp.change_pct)} %` : typeof dp.change === 'number' ? `${dp.change > 0 ? '+' : ''}${nfmt(dp.change)} pladser` : '–');
+function dropText(dp) {
+  const ch = dropChange(dp);
+  const causes = Array.isArray(dp.causes) && dp.causes.length ? dp.causes.map((c) => `${c.name}${c.date ? ` (${dk(c.date)})` : ''}`).join('; ') : 'årsag ukendt';
+  return `Fald i ${(METRIC_DA[dp.metric] || dp.metric || 'målingen').toLowerCase()} ${periodDa(dp.period)}: ${ch}${dp.compared_to ? ` mod ${dp.compared_to}` : ''}. Mulig årsag: ${causes}.`;
+}
+
+function dropsList(h) {
+  const drops = Array.isArray(h.drops) ? h.drops : [];
+  if (!drops.length) return '<p class="small muted">Ingen fald registreret i perioden.</p>';
+  const startM = h.start ? String(h.start).slice(0, 7) : null;
+  const when = (dp) => (startM && dp.period ? (dp.period < startM ? 'Før start' : 'Efter start') : '');
+  const cause = (dp) => (Array.isArray(dp.causes) && dp.causes.length ? dp.causes.map((c) => { const u = safeHref(c.url); const nm = esc(c.name || 'Kendt hændelse'); return `${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${nm}</a>` : nm}${c.date ? ` <span class="small muted">(${esc(dk(c.date))})</span>` : ''}`; }).join('<br>') : '<span class="muted">Årsag ukendt</span>');
+  return `<div class="table-wrap"><table class="hd-tbl"><caption class="sr">Fald i søgesynlighed, før og efter start</caption><thead><tr><th scope="col">Måned</th><th scope="col">Måling</th><th scope="col">Ændring</th><th scope="col">Sammenlignet med</th><th scope="col">Mulig årsag</th></tr></thead><tbody>${drops.map((dp) => `<tr><td data-l="Måned">${esc(periodDa(dp.period))}${when(dp) ? `<br><span class="small muted">${esc(when(dp))}</span>` : ''}</td><td data-l="Måling">${esc(METRIC_DA[dp.metric] || dp.metric || '')}${dp.source ? `<br><span class="small muted">${esc(HSRC_DA[dp.source] || dp.source)}</span>` : ''}</td><td class="hd-ch" data-l="Ændring"><span class="hd-down">${esc(dropChange(dp))}</span>${dp.metric === 'position' ? '<br><span class="small muted">højere tal er dårligere</span>' : ''}${typeof dp.value === 'number' && typeof dp.prev === 'number' ? `<br><span class="small muted">${esc(nfmt(dp.prev))} → ${esc(nfmt(dp.value))}</span>` : ''}</td><td data-l="Sammenlignet med">${esc(dp.compared_to || '–')}</td><td data-l="Mulig årsag">${cause(dp)}${dp.note ? `<br><span class="small muted">${esc(dp.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function historyBlock(slug, c) {
+  const h = historyFor(slug, c);
+  if (!h) {
+    if (MODE() !== 'server') return '';
+    if (histErr[slug]) return `<h2 class="sec">Siden I startede med VesterWorks</h2><div class="result bad" role="alert">${esc(histErr[slug])}</div>`;
+    return `<h2 class="sec">Siden I startede med VesterWorks</h2><div class="card white" role="status"><p class="muted" style="margin:0">Henter historikken …</p></div>`;
+  }
+  const ex = Boolean(h.example);
+  const kpis = Array.isArray(h.kpis) ? h.kpis : [];
+  return `<h2 class="sec">Siden I startede med VesterWorks ${ex ? EKS : ''}</h2>
+  ${h.start ? `<p class="small muted" style="margin-top:-6px">Startdato: ${esc(dk(h.start))}</p>` : ''}
+  ${kpis.length ? `<div class="hk-row">${kpis.map((k) => kpiCard(k)).join('')}</div>` : '<p class="small muted">Ingen nøgletal endnu.</p>'}
+  <div class="card white hc-card">
+    <div class="hc-toggle" role="group" aria-label="Vælg kurve">${HIST_TABS.map(([id, label]) => `<button type="button" data-act="hist-tab" data-v="${id}" aria-pressed="${histTab === id}">${esc(label)}</button>`).join('')}</div>
+    ${historyChart(h, histTab)}
+  </div>
+  <h3 class="sec hd-h">Fald i søgesynlighed (før og efter start)</h3>
+  ${dropsList(h)}
+  <p class="small muted hd-foot">${esc(HIST_FOOT)}</p>`;
+}
+
+// Overblik: kompakt "Siden start" med højst 4 nøgletal.
+function sinceStartRow() {
+  let slug, c;
+  if (MODE() === 'server') {
+    // Den kunde, siden handler om (S.customer), hvis den findes i kundelisten; ellers den første.
+    const list = (Array.isArray(S.customers) ? S.customers : []).filter((x) => x && x.slug);
+    c = list.find((x) => x.slug === S.customer?.id) || list[0];
+    if (!c) return '';
+    slug = c.slug;
+  } else { c = (S.customers || []).find((x) => x?.example) || null; slug = c?.slug || 'eksempel'; }
+  const h = historyFor(slug, c);
+  if (!h) return MODE() === 'server' && !histErr[slug] ? `<h2 class="sec">Siden start: ${esc(c?.name || slug)}</h2><div class="card white" role="status"><p class="muted small" style="margin:0">Henter historikken …</p></div>` : '';
+  const kpis = (Array.isArray(h.kpis) ? h.kpis : []).slice(0, 4);
+  if (!kpis.length) return '';
+  const who = c?.name || slug;
+  return `<h2 class="sec">Siden start: ${esc(who)} ${h.example ? EKS : ''}</h2><div class="hk-row compact">${kpis.map((k) => kpiCard(k, { compact: true })).join('')}</div><p class="small"><a href="#/udvikling${slug ? `?kunde=${encodeURIComponent(slug)}` : ''}">Se hele udviklingen →</a></p>`;
+}
+
 function pageudvikling() {
   const list = Array.isArray(S.customers) ? S.customers.filter((c) => c && c.slug) : [];
   // Demo-kunden har samme id som en rigtig pipeline-kunde (storgaard): vis den så kun én gang.
@@ -1279,10 +1491,11 @@ function pageudvikling() {
   const intro = head('Målinger · udvikling', 'Hvor startede vi, og hvor er vi <mark>på vej hen</mark>', 'Start → nu → mål for hver kunde. Kun gemte målinger; det, der ikke er målt, står som "ikke målt endnu".');
   const c = list.find((x) => x.slug === slug);
   const p = S.customer_progress?.[slug] || custCache[slug];
-  if (p) return `${intro}${custView(c, p, picker)}`;
-  if (custErr[slug]) return `${intro}${picker}<div class="result bad" role="alert">${esc(custErr[slug])}</div>`;
+  const hist = historyBlock(slug, c);
+  if (p) return `${intro}${custView(c, p, picker, hist)}`;
+  if (custErr[slug]) return `${intro}${picker}${hist}<div class="result bad" role="alert">${esc(custErr[slug])}</div>`;
   if (MODE() === 'server') loadCustProgress(slug);
-  return `${intro}${picker}<div class="card white" role="status"><p class="muted" style="margin:0">Henter udviklingen for ${esc(c?.name || slug)} …</p></div>`;
+  return `${intro}${picker}${hist}<div class="card white" role="status"><p class="muted" style="margin:0">Henter udviklingen for ${esc(c?.name || slug)} …</p></div>`;
 }
 
 function pageudviklingDemo(picker = '') {
@@ -1383,6 +1596,7 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   const act = t.dataset.act;
   if (act === 'plan-view') { planView = t.dataset.v; rerender(); }
+  if (act === 'hist-tab') { histTab = t.dataset.v; rerender(); document.querySelector(`[data-act="hist-tab"][data-v="${histTab}"]`)?.focus(); return; }
   if ((act === 'pipe-dry' || act === 'pipe-save') && !t.disabled) { pipeRun(act === 'pipe-save'); return; }
   if (act === 'plan-del') { removedPlan.add(t.dataset.id); rerender(); }
   if (act === 'plan-undo') { removedPlan.clear(); rerender(); }
@@ -1484,7 +1698,13 @@ nav.addEventListener('mouseleave', hideTip);
 nav.addEventListener('focusin', (e) => { const a = e.target.closest('a'); if (a) showTip(a); });
 nav.addEventListener('focusout', hideTip);
 document.getElementById('side').addEventListener('scroll', hideTip, { passive: true });
-window.addEventListener('resize', () => { placeIndicator(); hideTip(); });
+// Historik-kurven tegnes i hovedfeltets bredde (så teksten ikke skaleres ned på mobil): tegn igen ved ny bredde.
+let lastMainW = 0; let resizeT = null;
+window.addEventListener('resize', () => {
+  placeIndicator(); hideTip();
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { const w = document.getElementById('main')?.clientWidth || 0; if (currentPage === 'udvikling' && Math.abs(w - lastMainW) > 40) { lastMainW = w; rerender(); } }, 200);
+});
 window.addEventListener('hashchange', () => { if (S) route(); }); // før data er hentet, klarer init() ruten
 
 async function init() {
